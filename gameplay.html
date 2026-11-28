@@ -21,7 +21,22 @@
   <link rel="apple-touch-icon" href="assets/RMR_logo.png">
   <link rel="stylesheet" href="assets/fonts.css">
   <link rel="stylesheet" href="assets/mini_tetris.css">
-  <style>#setNoteSkin option { background: #0b0516; color: #fff; }</style>
+  <style>
+    #setNoteSkin option { background: #0b0516; color: #fff; }
+    .set-key-btn {
+      flex: 1; padding: 8px 4px; background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(163,149,196,0.2); border-radius: 8px;
+      color: #fff; font-family: inherit; font-size: 12px; font-weight: 700;
+      text-transform: uppercase; cursor: pointer;
+    }
+    .set-key-btn:hover { border-color: #00f3ff; background: rgba(0,243,255,0.1); }
+    .set-key-btn.listening {
+      border-color: #ff0077 !important; color: #ff0077 !important;
+      box-shadow: 0 0 15px rgba(255,0,119,0.5) !important;
+      animation: setKeyPulse 1s alternate infinite ease-in-out;
+    }
+    @keyframes setKeyPulse { from { opacity: 0.6; } to { opacity: 1; } }
+  </style>
   <!-- Shared utilities: page transitions + difficulty display. Loaded sync in <head> so the transition overlay covers the incoming page before <body> renders (no flash). -->
   <script src="shared.js?v=20261127b"></script>
   <script src="mobile.js?v=20261127n"></script>
@@ -1444,15 +1459,27 @@
           <input type="range" id="setOffset" min="-120" max="120" step="1" style="width:100%;">
           <span id="setOffsetVal" style="color:#fff; font-size:12px;"></span>
         </label>
-        <label style="display:flex; flex-direction:column; gap:4px; font-size:11px; color:var(--text-muted); letter-spacing:1.5px; text-transform:uppercase; font-weight:700;">
-          Keys (lane 1-4)
+        <div style="display:flex; flex-direction:column; gap:4px; font-size:11px; color:var(--text-muted); letter-spacing:1.5px; text-transform:uppercase; font-weight:700;">
+          <span>Keys (lane 1-4) — click to rebind</span>
           <div style="display:flex; gap:6px;">
-            <input id="setKey1" maxlength="6" style="flex:1; background:rgba(255,255,255,0.04); border:1px solid rgba(163,149,196,0.2); border-radius:8px; color:#fff; padding:8px; font-size:12px; text-align:center;">
-            <input id="setKey2" maxlength="6" style="flex:1; background:rgba(255,255,255,0.04); border:1px solid rgba(163,149,196,0.2); border-radius:8px; color:#fff; padding:8px; font-size:12px; text-align:center;">
-            <input id="setKey3" maxlength="6" style="flex:1; background:rgba(255,255,255,0.04); border:1px solid rgba(163,149,196,0.2); border-radius:8px; color:#fff; padding:8px; font-size:12px; text-align:center;">
-            <input id="setKey4" maxlength="6" style="flex:1; background:rgba(255,255,255,0.04); border:1px solid rgba(163,149,196,0.2); border-radius:8px; color:#fff; padding:8px; font-size:12px; text-align:center;">
+            <div style="flex:1; display:flex; flex-direction:column; gap:4px;">
+              <span style="font-size:9px; letter-spacing:1px;">Lane 1</span>
+              <button type="button" class="set-key-btn" id="setKeyBtn0" data-lane="0" aria-label="Rebind lane 1">D</button>
+            </div>
+            <div style="flex:1; display:flex; flex-direction:column; gap:4px;">
+              <span style="font-size:9px; letter-spacing:1px;">Lane 2</span>
+              <button type="button" class="set-key-btn" id="setKeyBtn1" data-lane="1" aria-label="Rebind lane 2">F</button>
+            </div>
+            <div style="flex:1; display:flex; flex-direction:column; gap:4px;">
+              <span style="font-size:9px; letter-spacing:1px;">Lane 3</span>
+              <button type="button" class="set-key-btn" id="setKeyBtn2" data-lane="2" aria-label="Rebind lane 3">J</button>
+            </div>
+            <div style="flex:1; display:flex; flex-direction:column; gap:4px;">
+              <span style="font-size:9px; letter-spacing:1px;">Lane 4</span>
+              <button type="button" class="set-key-btn" id="setKeyBtn3" data-lane="3" aria-label="Rebind lane 4">K</button>
+            </div>
           </div>
-        </label>
+        </div>
       </div>
 
       <!-- Visual tab -->
@@ -3189,6 +3216,37 @@ applyKeyBinds();
   const applyBtn = document.getElementById('btnApplySettings');
   if (!modal || !openBtn) return;
 
+  let activeSettingsRebindLane = null;
+  let keybindSnapshot = null;
+
+  function syncKeyBindButtons() {
+    const keys = gameSettings.keybinds || ['D','F','J','K'];
+    const defaults = ['D','F','J','K'];
+    for (let i = 0; i < 4; i++) {
+      const btn = document.getElementById(`setKeyBtn${i}`);
+      if (btn && activeSettingsRebindLane !== i) btn.textContent = keys[i] || defaults[i];
+    }
+  }
+
+  function refreshLiveKeyBinds() {
+    const keys = gameSettings.keybinds || ['D','F','J','K'];
+    KEY_BINDS = {
+      lane1: String(keys[0] || 'D').toUpperCase(),
+      lane2: String(keys[1] || 'F').toUpperCase(),
+      lane3: String(keys[2] || 'J').toUpperCase(),
+      lane4: String(keys[3] || 'K').toUpperCase()
+    };
+    applyKeyBinds();
+  }
+
+  function restoreKeybindSnapshot() {
+    if (!keybindSnapshot) return;
+    gameSettings.keybinds = keybindSnapshot.slice();
+    refreshLiveKeyBinds();
+    try { localStorage.setItem(settingsStorageKey(), JSON.stringify(gameSettings)); } catch (e) {}
+    keybindSnapshot = null;
+  }
+
   function populate() {
     const s = gameSettings;
     const ns = document.getElementById('setNoteSpeed');
@@ -3199,11 +3257,7 @@ applyKeyBinds();
     if (off) { off.value = s.offset || 0; if (ov) ov.innerText = (Number(off.value) > 0 ? '+' : '') + off.value + 'ms'; off.oninput = () => { if (ov) ov.innerText = (Number(off.value) > 0 ? '+' : '') + off.value + 'ms'; }; }
     const skin = document.getElementById('setNoteSkin');
     if (skin) skin.value = s.noteSkin || 'circle';
-    const keys = s.keybinds || ['D','F','J','K'];
-    const k1 = document.getElementById('setKey1'); if (k1) k1.value = keys[0] || 'D';
-    const k2 = document.getElementById('setKey2'); if (k2) k2.value = keys[1] || 'F';
-    const k3 = document.getElementById('setKey3'); if (k3) k3.value = keys[2] || 'J';
-    const k4 = document.getElementById('setKey4'); if (k4) k4.value = keys[3] || 'K';
+    syncKeyBindButtons();
 
     // Visual tab
     const nsize = document.getElementById('setNoteSize');
@@ -3224,14 +3278,67 @@ applyKeyBinds();
   function open() {
     // Pick up settings changed in another tab or the main menu since load.
     reloadGameSettingsFromStorage();
+    keybindSnapshot = (gameSettings.keybinds || ['D','F','J','K']).slice();
     populate();
     modal.style.display = 'flex';
   }
-  function close() { modal.style.display = 'none'; }
+  function close() {
+    if (activeSettingsRebindLane !== null) {
+      const btn = document.getElementById(`setKeyBtn${activeSettingsRebindLane}`);
+      if (btn) btn.classList.remove('listening');
+      activeSettingsRebindLane = null;
+    }
+    restoreKeybindSnapshot();
+    modal.style.display = 'none';
+  }
 
   openBtn.addEventListener('click', (e) => { e.stopPropagation(); open(); });
   if (closeBtn) closeBtn.addEventListener('click', close);
   modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+
+  // Click-to-rebind, matching the main Options modal. Capture the key here
+  // before the gameplay keydown handler can treat it as a lane press or pause.
+  for (let i = 0; i < 4; i++) {
+    const btn = document.getElementById(`setKeyBtn${i}`);
+    if (!btn) continue;
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (activeSettingsRebindLane !== null) {
+        const prev = document.getElementById(`setKeyBtn${activeSettingsRebindLane}`);
+        if (prev) {
+          prev.classList.remove('listening');
+          prev.textContent = (gameSettings.keybinds || ['D','F','J','K'])[activeSettingsRebindLane];
+        }
+      }
+      activeSettingsRebindLane = i;
+      btn.classList.add('listening');
+      btn.textContent = 'PRESS KEY';
+    });
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (activeSettingsRebindLane === null) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    let keyText = e.key.toUpperCase();
+    if (keyText === ' ') keyText = 'SPACE';
+    const keys = (gameSettings.keybinds || ['D','F','J','K']).slice();
+    const duplicateLaneIndex = keys.indexOf(keyText);
+    if (duplicateLaneIndex !== -1 && duplicateLaneIndex !== activeSettingsRebindLane) {
+      const displacedKey = keys[activeSettingsRebindLane];
+      keys[duplicateLaneIndex] = displacedKey;
+      const dupBtn = document.getElementById(`setKeyBtn${duplicateLaneIndex}`);
+      if (dupBtn) dupBtn.textContent = displacedKey;
+    }
+    keys[activeSettingsRebindLane] = keyText;
+    gameSettings.keybinds = keys;
+    const btn = document.getElementById(`setKeyBtn${activeSettingsRebindLane}`);
+    if (btn) { btn.textContent = keyText; btn.classList.remove('listening'); }
+    activeSettingsRebindLane = null;
+    refreshLiveKeyBinds();
+    try { localStorage.setItem(settingsStorageKey(), JSON.stringify(gameSettings)); } catch (err) {}
+  });
 
   if (applyBtn) applyBtn.addEventListener('click', () => {
     const s = gameSettings;
@@ -3241,8 +3348,7 @@ applyKeyBinds();
     if (off) s.offset = Number(off.value);
     const skin = document.getElementById('setNoteSkin');
     if (skin) s.noteSkin = skin.value;
-    const k1 = document.getElementById('setKey1'), k2 = document.getElementById('setKey2'), k3 = document.getElementById('setKey3'), k4 = document.getElementById('setKey4');
-    s.keybinds = [k1 ? k1.value : 'D', k2 ? k2.value : 'F', k3 ? k3.value : 'J', k4 ? k4.value : 'K'];
+    s.keybinds = (s.keybinds || ['D','F','J','K']).map(k => String(k).toUpperCase());
 
     // Visual tab
     const nsize = document.getElementById('setNoteSize');
@@ -3269,6 +3375,7 @@ applyKeyBinds();
     workerPost('/api/save-settings', { settings: gameSettings })
       .catch(e => console.warn('Cloud settings save failed:', e.message));
 
+    keybindSnapshot = null;
     close();
   });
 

@@ -1790,7 +1790,7 @@
       box-shadow: 0 0 14px rgba(var(--neon-cyan-rgb),0.15);
     }
     .admin-main-panel { display: none; }
-    .admin-main-panel.active { display: flex; flex-direction: column; gap: 12px; min-height: 0; flex: 1; }
+    .admin-main-panel.active { display: flex; flex-direction: column; gap: 12px; min-height: 0; flex: 1; height: 100%; }
     .admin-report-tabs { display: flex; gap: 10px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 10px; }
     .admin-report-tab {
       flex: 1; background: transparent; border: none; padding: 8px 4px 10px;
@@ -6480,6 +6480,13 @@
         if (status) status.textContent = (res.records || []).length + ' record reports · ' + (res.charts || []).length + ' chart reports';
       } catch (e) {
         if (status) status.textContent = 'Failed to load reports: ' + (e.message || e);
+        // Keep both sub-tabs usable and explain the failure instead of leaving
+        // them blank (which looks the same as "no reports").
+        const errorMarkup = '<div class="admin-report-empty">Reports could not be loaded.<br>Click the refresh button to try again.</div>';
+        const recordsList = document.getElementById('adminReportRecordsList');
+        const chartsList = document.getElementById('adminReportChartsList');
+        if (recordsList) recordsList.innerHTML = errorMarkup;
+        if (chartsList) chartsList.innerHTML = errorMarkup;
       }
     }
 
