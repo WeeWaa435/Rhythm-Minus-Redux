@@ -1,0 +1,19 @@
+{
+  "name": "Rhythm Minus",
+  "short_name": "Rhythm Minus",
+  "description": "A non-commercial rhythm game for charting and playing community charts.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#050208",
+  "theme_color": "#050208",
+  "icons": [
+    {
+      "src": "./assets/RMR_logo.png",
+      "sizes": "any",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

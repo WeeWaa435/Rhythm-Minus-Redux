@@ -1,0 +1,3410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; worker-src 'self' blob:">
+  <!-- rhythm-prepaint: dark bg + pre-built overlay injected BEFORE shared.js loads -->
+  <style>html{background:#050208}</style>
+  <script>
+(function(){try{var K='rhythm_minus_transition_pending';if(!sessionStorage.getItem(K))return;sessionStorage.removeItem(K);document.write('<style>#pageTransitionOverlay{position:fixed;inset:0;z-index:99999;overflow:hidden;pointer-events:auto;display:block}.rhythm-transition-card{position:absolute;inset:0;transform:translateX(0);will-change:transform;clip-path:polygon(0% 0%,78% 0%,100% 50%,78% 100%,0% 100%);width:128.2%;right:auto}.rhythm-transition-card-magenta{background:#ff0055;z-index:1}.rhythm-transition-card-cyan{background:#00e5ff;z-index:2}.rhythm-transition-card-purple{background:#9d00ff;z-index:3}</style><div id="pageTransitionOverlay" class="active covered no-transition"><div class="rhythm-transition-card rhythm-transition-card-magenta"></div><div class="rhythm-transition-card rhythm-transition-card-cyan"></div><div class="rhythm-transition-card rhythm-transition-card-purple"></div></div>');}catch(e){}})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Rhythm Minus">
+  <meta name="theme-color" content="#050208">
+  <link rel="manifest" href="manifest.json">
+  <title>Rhythm Minus - Editor</title>
+    <link rel="icon" type="image/png" href="assets/RMR_logo.png">
+    <link rel="apple-touch-icon" href="assets/RMR_logo.png">
+    <link rel="stylesheet" href="assets/fonts.css">
+
+  <!-- Shared utilities: page transitions + difficulty display. Loaded sync in <head> so the transition overlay covers the incoming page before <body> renders (no flash). -->
+  <script src="shared.js?v=20261127b"></script>
+  <script src="mobile.js?v=20261127n"></script>
+  <!-- Apply the saved color theme before the body renders (no flash). The
+       shared engine sets the CSS variables used throughout this page. -->
+  <script>RhythmShared.applySavedTheme();</script>
+
+  <style>
+    /* =========================================================================
+       RHYTHM MINUS — CHART EDITOR
+       Full visual overhaul (Task 36). Design language matches the polished
+       sidebar + results screen: solid dark backgrounds, subtle borders,
+       minimal glow (only on primary actions), card-based grouping, clear
+       iconography. The "AI gradient trap" is gone — gradients only on notes
+       + the primary CTA, not on every UI chrome element.
+       ========================================================================= */
+
+    :root {
+      --bg-dark: #07020d;
+      --bg-darker: #050208;
+      --bg-panel: rgba(var(--panel-rgb-b), 0.92);
+      --bg-card: rgba(var(--panel-rgb-a), 0.55);
+      --bg-card-hover: rgba(var(--panel-rgb-a), 0.75);
+      --border-subtle: rgba(255, 255, 255, 0.06);
+      --border-strong: rgba(255, 255, 255, 0.12);
+      --neon-magenta: #ff0077;
+      --neon-purple: #a100ff;
+      --neon-cyan: #00f3ff;
+      --neon-green: #39ff14;
+      --neon-amber: #ffaa00;
+      --text-main: #ffffff;
+      --text-muted: #a395c4;
+      --text-dim: #6b5d8a;
+      --hot-glow: 0 0 20px rgba(var(--neon-magenta-rgb), 0.40);
+      --cyan-glow: 0 0 20px rgba(var(--neon-cyan-rgb), 0.35);
+      --green-glow: 0 0 20px rgba(57, 255, 20, 0.35);
+      --amber-glow: 0 0 12px rgba(255, 170, 0, 0.5);
+      --ease-juicy: cubic-bezier(0.16, 1, 0.3, 1);
+      /* RGB triplets for alpha-composited accents — themed via shared.js.
+         (Neon defaults; every non-neon theme overrides these on load.) */
+      --neon-magenta-rgb: 255, 0, 119;
+      --neon-purple-rgb: 161, 0, 255;
+      --neon-cyan-rgb: 0, 243, 255;
+      --panel-rgb-a: 19, 10, 36;
+      --panel-rgb-b: 9, 6, 18;
+      --editor-highway-width: min(256px, 100%);  /* 4 lanes x 64px = square cells (was 440px matching gameplay highway, but cells were 110x44 rectangles — now 64x64 squares so all note skins render proportionally) */
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-xl: 24px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Montserrat', sans-serif; user-select: none; }
+    body { background-color: var(--bg-dark); color: var(--text-main); height: 100vh; overflow: hidden; display: flex; position: relative; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+
+    /* === Background — subtle grid only, no aggressive gradient glow === */
+    .bg-grid { position: absolute; inset: 0; background-image: linear-gradient(rgba(255, 255, 255, 0.015) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.015) 1px, transparent 1px); background-size: 40px 40px; z-index: 1; opacity: 0.6; pointer-events: none; }
+    .bg-glow { position: absolute; width: 500px; height: 500px; background: radial-gradient(circle, rgba(var(--neon-purple-rgb), 0.08) 0%, transparent 70%); top: 30%; left: 30%; z-index: 1; pointer-events: none; }
+    body.perf-mode .bg-grid, body.perf-mode .bg-glow,
+    body.arl-no-background .bg-grid, body.arl-no-background .bg-glow { display: none; }
+
+    /* === Screen architecture === */
+    .app-screen { position: absolute; inset: 0; display: flex; flex-direction: column; z-index: 5; transition: transform 0.5s var(--ease-juicy), opacity 0.3s ease; padding: 80px 40px 40px; }
+    .app-screen:not(.screen-hidden-right):not(.screen-hidden-left) { align-items: center; justify-content: center; }
+    .screen-hidden-left { transform: translate3d(-100vw, 0, 0); opacity: 0; pointer-events: none; }
+    .screen-hidden-right { transform: translate3d(100vw, 0, 0); opacity: 0; pointer-events: none; }
+
+    /* === Top bar — shared across menu screens === */
+    .editor-topbar {
+      position: absolute; top: 0; left: 0; right: 0;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 18px 32px; z-index: 20;
+      background: linear-gradient(180deg, rgba(7, 2, 13, 0.95), rgba(7, 2, 13, 0));
+      pointer-events: none;
+    }
+    .editor-topbar > * { pointer-events: auto; }
+    .topbar-left { display: flex; align-items: center; gap: 14px; }
+    .topbar-back-btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: transparent; border: 1px solid var(--border-subtle);
+      color: var(--text-muted); padding: 8px 14px; border-radius: var(--radius-sm);
+      font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .topbar-back-btn:hover { border-color: var(--neon-cyan); color: var(--neon-cyan); background: rgba(var(--neon-cyan-rgb),0.06); }
+    .topbar-back-btn .back-arrow { font-size: 14px; line-height: 1; }
+    .topbar-title-block { display: flex; flex-direction: column; gap: 2px; }
+    .topbar-eyebrow { font-size: 10px; font-weight: 700; color: var(--neon-cyan); letter-spacing: 3px; text-transform: uppercase; }
+    .topbar-title { font-size: 16px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: #fff; }
+    .topbar-right { display: flex; align-items: center; gap: 10px; }
+
+    /* === Title block for centered menu screens === */
+    .menu-title-block { text-align: center; margin-bottom: 32px; }
+    .menu-title-block h2 { font-size: 11px; font-weight: 700; color: var(--neon-cyan); letter-spacing: 4px; text-transform: uppercase; margin-bottom: 8px; }
+    .menu-title-block h1 { font-size: 32px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; }
+    .menu-title-block p { font-size: 13px; color: var(--text-muted); margin-top: 8px; max-width: 480px; margin-left: auto; margin-right: auto; line-height: 1.5; }
+
+    /* === Button system === */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 12px 22px; border-radius: var(--radius-md);
+      font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase;
+      cursor: pointer; transition: all 0.2s; border: 1px solid transparent;
+      font-family: 'Montserrat', sans-serif;
+    }
+    .btn-primary { background: linear-gradient(135deg, var(--neon-magenta), var(--neon-purple)); color: #fff; box-shadow: 0 4px 16px rgba(var(--neon-magenta-rgb),0.25); }
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 22px rgba(var(--neon-magenta-rgb),0.4); }
+    .btn-primary:active { transform: translateY(0); }
+    .btn-secondary { background: transparent; border-color: var(--border-strong); color: var(--text-main); }
+    .btn-secondary:hover { border-color: var(--neon-cyan); color: var(--neon-cyan); background: rgba(var(--neon-cyan-rgb),0.06); }
+    .btn-ghost { background: transparent; color: var(--text-muted); padding: 8px 14px; }
+    .btn-ghost:hover { color: var(--text-main); }
+    .btn-ghost.danger { color: var(--neon-magenta); }
+    .btn-ghost.danger:hover { background: rgba(var(--neon-magenta-rgb),0.08); }
+    .btn-icon {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 40px; height: 40px; border-radius: var(--radius-sm);
+      background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border-subtle);
+      color: var(--text-main); cursor: pointer; transition: all 0.15s; font-size: 14px;
+    }
+    .btn-icon:hover { background: rgba(255, 255, 255, 0.08); border-color: var(--border-strong); }
+    .btn-icon.active-play-toggle { border-color: var(--neon-green); color: var(--neon-green); background: rgba(57, 255, 20, 0.08); box-shadow: 0 0 10px rgba(57, 255, 20, 0.2); }
+    .btn-icon.danger:hover { border-color: var(--neon-magenta); color: var(--neon-magenta); background: rgba(var(--neon-magenta-rgb),0.08); }
+
+    /* === Project Hub === */
+    .project-grid {
+      width: 100%; max-width: 960px;
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;
+      margin-bottom: 32px; max-height: 50vh; overflow-y: auto; padding-right: 4px;
+    }
+    .project-grid::-webkit-scrollbar { width: 6px; }
+    .project-grid::-webkit-scrollbar-track { background: transparent; }
+    .project-grid::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 3px; }
+    .project-card {
+      background: var(--bg-card); border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md); padding: 16px; cursor: pointer;
+      transition: all 0.2s; display: flex; flex-direction: column; gap: 8px;
+    }
+    .project-card:hover { background: var(--bg-card-hover); border-color: var(--neon-purple); transform: translateY(-2px); }
+    .project-card-title { font-size: 13px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .project-card-meta { font-size: 10px; color: var(--text-muted); letter-spacing: 1px; text-transform: uppercase; }
+
+    .empty-state {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      max-width: 480px; text-align: center; padding: 40px 20px;
+    }
+    .empty-state-icon {
+      width: 64px; height: 64px; border-radius: 50%;
+      background: linear-gradient(135deg, rgba(var(--neon-cyan-rgb),0.08), rgba(var(--neon-purple-rgb),0.08));
+      border: 1px solid rgba(var(--neon-cyan-rgb),0.2);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 28px; color: var(--neon-cyan); margin-bottom: 20px;
+    }
+    .empty-state-title { font-size: 18px; font-weight: 800; letter-spacing: 1px; margin-bottom: 8px; }
+    .empty-state-desc { font-size: 13px; color: var(--text-muted); line-height: 1.5; margin-bottom: 24px; }
+
+    /* === Mode Select === */
+    .mode-cards-container { display: flex; gap: 24px; max-width: 800px; width: 100%; margin-bottom: 32px; }
+    .mode-card {
+      flex: 1; background: var(--bg-card); border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg); padding: 32px 28px; cursor: pointer;
+      display: flex; flex-direction: column; gap: 16px;
+      transition: all 0.25s var(--ease-juicy); position: relative;
+    }
+    .mode-card:hover { background: var(--bg-card-hover); border-color: var(--neon-magenta); transform: translateY(-3px); box-shadow: 0 12px 32px rgba(0,0,0,0.4); }
+    .mode-card.card-alt:hover { border-color: var(--neon-cyan); }
+    .mode-card-icon {
+      width: 48px; height: 48px; border-radius: var(--radius-sm);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px;
+    }
+    .mode-card .mode-card-icon { background: rgba(var(--neon-magenta-rgb),0.08); color: var(--neon-magenta); border: 1px solid rgba(var(--neon-magenta-rgb),0.2); }
+    .mode-card.card-alt .mode-card-icon { background: rgba(var(--neon-cyan-rgb),0.08); color: var(--neon-cyan); border: 1px solid rgba(var(--neon-cyan-rgb),0.2); }
+    .mode-card h3 { font-size: 18px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; }
+    .mode-card p { font-size: 12.5px; color: var(--text-muted); line-height: 1.5; }
+    .mode-card .mode-tag {
+      align-self: flex-start; margin-top: auto;
+      font-size: 10px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase;
+      padding: 5px 12px; border-radius: 16px; background: rgba(255,255,255,0.04); color: var(--text-muted);
+    }
+    .mode-card:hover .mode-tag { background: rgba(var(--neon-magenta-rgb),0.12); color: #fff; }
+    .mode-card.card-alt:hover .mode-tag { background: rgba(var(--neon-cyan-rgb),0.12); color: #fff; }
+    .mode-card-badge {
+      position: absolute; top: 12px; right: 12px;
+      font-size: 9px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase;
+      padding: 3px 8px; border-radius: 4px;
+      background: rgba(var(--neon-cyan-rgb),0.12); color: var(--neon-cyan);
+      border: 1px solid rgba(var(--neon-cyan-rgb),0.25);
+    }
+
+    /* === Upload Gateway === */
+    .upload-dropzone-box {
+      width: 100%; max-width: 520px;
+      background: var(--bg-card); border: 2px dashed rgba(var(--neon-cyan-rgb),0.25);
+      border-radius: var(--radius-xl); padding: 48px 32px; text-align: center;
+      transition: all 0.25s; display: flex; flex-direction: column; align-items: center; gap: 12px;
+    }
+    .upload-dropzone-box:hover, .upload-dropzone-box.dragover { border-color: var(--neon-cyan); background: rgba(var(--neon-cyan-rgb),0.04); box-shadow: 0 0 24px rgba(var(--neon-cyan-rgb),0.1); }
+    .upload-icon-cloud { font-size: 36px; color: var(--neon-cyan); margin-bottom: 4px; }
+    .upload-headline { font-size: 18px; font-weight: 800; color: #fff; }
+    .upload-sub { font-size: 12px; color: var(--text-muted); max-width: 320px; line-height: 1.5; }
+    .upload-formats {
+      display: inline-flex; gap: 6px; margin-top: 4px;
+      font-size: 9px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase;
+    }
+    .upload-formats span {
+      padding: 3px 8px; border-radius: 4px;
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border-subtle);
+      color: var(--text-muted);
+    }
+    .native-file-hook { display: none; }
+    .custom-file-trigger-btn {
+      background: linear-gradient(135deg, var(--neon-magenta), var(--neon-purple));
+      color: #fff; border: none; padding: 14px 28px; border-radius: var(--radius-md);
+      font-weight: 700; font-size: 11px; letter-spacing: 2px; text-transform: uppercase;
+      cursor: pointer; margin-top: 12px; display: inline-block;
+      box-shadow: 0 4px 16px rgba(var(--neon-magenta-rgb),0.25); transition: transform 0.15s;
+    }
+    .custom-file-trigger-btn:hover { transform: translateY(-1px); }
+
+    /* === Editor workspaces === */
+    .editor-layout-wrapper { width: 100%; height: 100%; display: flex; z-index: 10; background: var(--bg-darker); }
+
+    .editor-control-panel {
+      width: clamp(260px, 28vw, 320px); height: 100%;
+      flex-shrink: 0; min-width: 0;
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border-subtle);
+      padding: 20px 20px 16px;
+      display: flex; flex-direction: column; gap: 14px;
+      overflow-y: auto;
+    }
+    .editor-control-panel::-webkit-scrollbar { width: 6px; }
+    .editor-control-panel::-webkit-scrollbar-track { background: transparent; }
+    .editor-control-panel::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 3px; }
+
+    .panel-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding-bottom: 14px; border-bottom: 1px solid var(--border-subtle);
+    }
+    .panel-header-track { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+    .panel-header-track .track-title-node {
+      font-size: 13px; font-weight: 700; color: #fff;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .panel-header-track .track-time-stamp {
+      font-size: 11px; color: var(--neon-cyan); font-family: 'JetBrains Mono', monospace; font-weight: 600;
+    }
+    .panel-close-btn {
+      width: 32px; height: 32px; border-radius: var(--radius-sm);
+      background: transparent; border: 1px solid var(--border-subtle);
+      color: var(--text-muted); cursor: pointer; font-size: 14px;
+      display: inline-flex; align-items: center; justify-content: center;
+      transition: all 0.15s; flex-shrink: 0;
+    }
+    .panel-close-btn:hover { border-color: var(--neon-magenta); color: var(--neon-magenta); background: rgba(var(--neon-magenta-rgb),0.06); }
+
+    .panel-card {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .panel-card-title {
+      font-size: 10px; font-weight: 700; color: var(--text-muted);
+      letter-spacing: 2px; text-transform: uppercase;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .panel-card-title .card-icon { font-size: 12px; opacity: 0.7; }
+
+    .playback-ctrl-row { display: flex; gap: 8px; }
+    .playback-ctrl-row .ctrl-action-btn { flex: 1; }
+    .ctrl-action-btn {
+      flex: 1; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border-subtle);
+      padding: 10px; border-radius: var(--radius-sm); color: #fff;
+      font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase;
+      cursor: pointer; transition: all 0.15s; text-align: center;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .ctrl-action-btn:hover { background: rgba(255, 255, 255, 0.08); border-color: var(--border-strong); }
+    .ctrl-action-btn.active-play-toggle { border-color: var(--neon-green); color: var(--neon-green); background: rgba(57, 255, 20, 0.08); box-shadow: 0 0 10px rgba(57, 255, 20, 0.2); }
+
+    .tool-grid-matrix { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .tool-select-row {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-subtle);
+      padding: 10px; border-radius: var(--radius-sm); cursor: pointer;
+      transition: all 0.15s;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .tool-select-row:hover { background: rgba(255, 255, 255, 0.06); border-color: var(--border-strong); }
+    .tool-select-row.active-tool { border-color: var(--neon-purple); background: rgba(161, 0, 255, 0.1); }
+    .tool-select-row .tool-icon {
+      width: 24px; height: 24px; border-radius: 4px;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 12px; flex-shrink: 0;
+    }
+    .tool-select-row[data-tool="tap"] .tool-icon { background: rgba(var(--neon-magenta-rgb),0.15); color: var(--neon-magenta); }
+    .tool-select-row[data-tool="hold"] .tool-icon { background: rgba(var(--neon-cyan-rgb),0.15); color: var(--neon-cyan); }
+    .tool-select-row[data-tool="delete"] .tool-icon { background: rgba(var(--neon-magenta-rgb),0.12); color: var(--neon-magenta); }
+    .tool-select-row[data-tool="move"] .tool-icon { background: rgba(161, 0, 255, 0.15); color: var(--neon-purple); }
+    .tool-select-row .tool-label { font-size: 11px; font-weight: 700; color: #fff; flex: 1; }
+    .tool-select-row .tool-key {
+      font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700;
+      color: var(--text-muted); background: rgba(255,255,255,0.05);
+      padding: 2px 6px; border-radius: 3px; border: 1px solid var(--border-subtle);
+    }
+
+    .panel-tip {
+      font-size: 11px; color: var(--text-muted); line-height: 1.5;
+      background: rgba(var(--neon-cyan-rgb),0.04); padding: 10px 12px;
+      border-radius: var(--radius-sm); border: 1px solid rgba(var(--neon-cyan-rgb),0.12);
+      display: none;
+    }
+    .panel-tip.visible { display: block; }
+    .panel-tip b { color: #fff; }
+
+    .config-dropdown-selector {
+      background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border-subtle);
+      padding: 10px 12px; border-radius: var(--radius-sm); color: #fff;
+      outline: none; font-size: 12px; font-weight: 600; cursor: pointer;
+      width: 100%; appearance: none;
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a395c4' stroke-width='2'><polyline points='6 9 12 15 18 9'/></svg>");
+      background-repeat: no-repeat; background-position: right 12px center;
+      padding-right: 32px;
+    }
+    .config-dropdown-selector:hover { border-color: var(--border-strong); }
+    .config-dropdown-selector option { background: #1a0a2e; color: #fff; }
+
+    .btn-export-manifest {
+      background: linear-gradient(135deg, var(--neon-magenta), var(--neon-purple));
+      border: none; color: #fff; padding: 14px; border-radius: var(--radius-md);
+      font-weight: 700; font-size: 11px; letter-spacing: 2px; text-transform: uppercase;
+      cursor: pointer; box-shadow: 0 4px 16px rgba(var(--neon-magenta-rgb),0.25);
+      margin-top: auto; transition: transform 0.15s;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .btn-export-manifest:hover { transform: translateY(-1px); box-shadow: 0 6px 22px rgba(var(--neon-magenta-rgb),0.4); }
+
+    .keybinds-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .keybind-cell {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 10px; background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
+    }
+    .keybind-lane { font-size: 10px; font-weight: 700; color: var(--text-muted); letter-spacing: 1px; }
+    .keybind-key {
+      font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 800;
+      color: #fff; background: rgba(255,255,255,0.06);
+      padding: 2px 8px; border-radius: 3px; border: 1px solid var(--border-strong);
+      margin-left: auto;
+    }
+    .keybind-cell[data-lane="l1"] { border-left: 3px solid var(--neon-magenta); }
+    .keybind-cell[data-lane="l2"] { border-left: 3px solid var(--neon-purple); }
+    .keybind-cell[data-lane="l3"] { border-left: 3px solid var(--neon-cyan); }
+    .keybind-cell[data-lane="l4"] { border-left: 3px solid var(--neon-green); }
+
+    .offset-row { display: flex; align-items: center; gap: 10px; }
+    .offset-row input[type="range"] {
+      flex: 1; accent-color: var(--neon-cyan); cursor: pointer; height: 4px;
+    }
+    .offset-value {
+      font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700;
+      color: var(--neon-cyan); min-width: 52px; text-align: right;
+    }
+    .offset-apply-btn {
+      border-color: var(--neon-amber); color: var(--neon-amber); margin-top: 4px;
+      background: rgba(255, 170, 0, 0.06);
+    }
+    .offset-apply-btn:hover { background: rgba(255, 170, 0, 0.12); border-color: var(--neon-amber); }
+    .offset-help { font-size: 10px; color: var(--text-muted); line-height: 1.5; }
+
+    .btn-record {
+      background: rgba(var(--neon-magenta-rgb),0.1); border: 1px solid var(--neon-magenta);
+      color: var(--neon-magenta); padding: 12px; border-radius: var(--radius-sm);
+      font-weight: 800; font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase;
+      cursor: pointer; transition: all 0.15s;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .btn-record:hover { background: rgba(var(--neon-magenta-rgb),0.18); box-shadow: 0 0 12px rgba(var(--neon-magenta-rgb),0.3); }
+    .btn-record.recording { background: var(--neon-magenta); color: #fff; animation: recordPulse 1.5s infinite; }
+    @keyframes recordPulse { 0%, 100% { box-shadow: 0 0 12px rgba(var(--neon-magenta-rgb),0.4); } 50% { box-shadow: 0 0 22px rgba(var(--neon-magenta-rgb),0.7); } }
+
+    /* === Timeline grid view === */
+    .timeline-view-deck {
+      flex: 1; height: 100%; display: flex; flex-direction: column;
+      background: #08040f; position: relative;
+    }
+    .lanes-header-strip {
+      height: 48px; width: 100%; display: flex;
+      border-bottom: 1px solid var(--border-subtle);
+      background: rgba(12, 6, 22, 0.95); z-index: 20; padding-right: 16px;
+      /* Constrain to gameplay highway width + center */
+      max-width: var(--editor-highway-width); margin: 0 auto;
+      /* Subtle left/right borders to delineate the highway bounds */
+      border-left: 1px solid rgba(var(--neon-purple-rgb), 0.18);
+      border-right: 1px solid rgba(var(--neon-purple-rgb), 0.18);
+    }
+    .lane-label-node {
+      flex: 1; display: flex; align-items: center; justify-content: center;
+      font-size: 10px; font-weight: 700; color: var(--text-muted);
+      letter-spacing: 2px; text-transform: uppercase;
+      border-right: 1px solid var(--border-subtle);
+    }
+    .lane-label-node:last-child { border-right: none; }
+    .lane-label-node[data-lane-color="1"] { color: var(--neon-magenta); }
+    .lane-label-node[data-lane-color="2"] { color: var(--neon-purple); }
+    .lane-label-node[data-lane-color="3"] { color: var(--neon-cyan); }
+    .lane-label-node[data-lane-color="4"] { color: var(--neon-green); }
+
+    .grid-scroll-viewport {
+      flex: 1; width: 100%; overflow-y: scroll; position: relative;
+      padding-bottom: 400px;
+      background:
+        repeating-linear-gradient(90deg, transparent 0, transparent calc(25% - 1px), rgba(255,255,255,0.015) calc(25% - 1px), rgba(255,255,255,0.015) 25%);
+    }
+    .grid-rows-container {
+      width: 100%; display: flex; flex-direction: column; position: relative;
+      /* Constrain to gameplay highway width + center — matches the
+         gameplay-highway-deck proportions instead of stretching full-width */
+      max-width: var(--editor-highway-width); margin: 0 auto;
+      border-left: 1px solid rgba(var(--neon-purple-rgb), 0.18);
+      border-right: 1px solid rgba(var(--neon-purple-rgb), 0.18);
+    }
+
+    .timeline-row-lane-block {
+      width: 100%; height: 64px; display: flex;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.025);
+      position: relative;
+    }
+    .timeline-row-lane-block:nth-child(4n) { border-bottom-color: rgba(255, 255, 255, 0.04); }
+    .timeline-row-lane-block.measure-boundary {
+      border-bottom: 1px dashed rgba(var(--neon-cyan-rgb),0.22);
+      background: rgba(var(--neon-cyan-rgb),0.015);
+    }
+    .timeline-row-lane-block.measure-boundary::before {
+      content: attr(data-timestamp-lbl); position: absolute; left: 8px; top: 4px;
+      font-size: 9px; font-family: 'JetBrains Mono', monospace;
+      color: rgba(var(--neon-cyan-rgb),0.45); pointer-events: none; letter-spacing: 0.5px;
+    }
+    .timeline-row-lane-block.active-audio-playhead-row {
+      background: rgba(57, 255, 20, 0.05) !important;
+    }
+    .timeline-row-lane-block.active-audio-playhead-row::after {
+      content: ''; position: absolute; inset: 0;
+      border-top: 1px solid var(--neon-green); border-bottom: 1px solid var(--neon-green);
+      box-shadow: 0 0 8px rgba(57, 255, 20, 0.3); pointer-events: none; z-index: 5;
+    }
+
+    /* === Draggable playhead marker (QOL #9a) ===
+       A thin horizontal line that spans the grid width + sits at the active
+       row's offsetTop. The line itself doesn't catch pointer events (so it
+       never blocks note placement); only the handle on the left edge does.
+       Dragging the handle seeks the audio to the row at the cursor's Y. */
+    .manual-playhead-line {
+      position: absolute; left: 0; right: 0; height: 0;
+      pointer-events: none; z-index: 18; top: 0;
+      /* The line is a 2px-tall bar centered on the row's top edge */
+      border-top: 2px solid rgba(57, 255, 20, 0.85);
+      box-shadow: 0 0 8px rgba(57, 255, 20, 0.45);
+      opacity: 0; /* hidden until the manual screen is active + audio is loaded */
+      transition: opacity 0.2s ease;
+    }
+    .manual-playhead-line.visible { opacity: 1; }
+    .manual-playhead-line.dragging { border-top-color: var(--neon-cyan); box-shadow: 0 0 12px rgba(var(--neon-cyan-rgb),0.6); }
+    .manual-playhead-handle {
+      position: absolute; left: -4px; top: -10px;
+      width: 18px; height: 20px;
+      background: linear-gradient(180deg, rgba(57,255,20,0.95), rgba(57,255,20,0.7));
+      border: 1px solid rgba(57, 255, 20, 0.9);
+      border-radius: 3px;
+      cursor: grab; pointer-events: auto;
+      box-shadow: 0 0 6px rgba(57, 255, 20, 0.5);
+      /* Triangle notch pointing right (into the grid) */
+      clip-path: polygon(0 0, 70% 0, 100% 50%, 70% 100%, 0 100%);
+    }
+    .manual-playhead-handle:hover { background: linear-gradient(180deg, rgba(var(--neon-cyan-rgb),0.95), rgba(var(--neon-cyan-rgb),0.7)); border-color: var(--neon-cyan); box-shadow: 0 0 10px rgba(var(--neon-cyan-rgb),0.6); }
+    .manual-playhead-handle:active, .manual-playhead-line.dragging .manual-playhead-handle { cursor: grabbing; background: linear-gradient(180deg, rgba(var(--neon-cyan-rgb),0.95), rgba(var(--neon-cyan-rgb),0.7)); border-color: var(--neon-cyan); }
+    body.skeleton-mode .manual-playhead-line { border-top-color: #999; box-shadow: none; }
+    body.skeleton-mode .manual-playhead-handle { background: #999; border-color: #999; box-shadow: none; }
+    .editor-lane-cell {
+      flex: 1; height: 100%; cursor: crosshair; position: relative;
+      /* No cell borders — the grid is invisible, notes are the visual focus. */
+    }
+    /* Subtle lane column tints (color-coded, slightly stronger than before) */
+    .editor-lane-cell:nth-child(1) { background: rgba(var(--neon-magenta-rgb),0.025); }
+    .editor-lane-cell:nth-child(2) { background: rgba(161, 0, 255, 0.025); }
+    .editor-lane-cell:nth-child(3) { background: rgba(var(--neon-cyan-rgb),0.025); }
+    .editor-lane-cell:nth-child(4) { background: rgba(57, 255, 20, 0.025); }
+    /* Thin vertical divider between lanes (only between, not at edges) */
+    .editor-lane-cell:not(:last-child) { border-right: 1px solid rgba(255, 255, 255, 0.04); }
+
+    /* === Circle notes (gameplay-style) ===
+       Notes render as circles with lane colors, matching the gameplay
+       highway. The shape is controlled by the .note-skin-* class on the
+       grid container (set from the user's noteSkin setting). Default is
+       circle. Hold notes get a circle head + a thin tail. */
+    .rendered-note-node {
+      position: absolute; border-radius: 50%;
+      pointer-events: none; z-index: 10;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.5), inset 0 0 0 2px rgba(255,255,255,0.15);
+    }
+    /* Lane colors — applied per note via data-lane attribute */
+    .rendered-note-node[data-lane="l1"] { background: radial-gradient(circle at 35% 30%, #ff4d9a, var(--neon-magenta) 60%, #900040); border: 1.5px solid var(--neon-magenta); box-shadow: 0 0 10px rgba(255,0,119,0.4), inset 0 0 0 2px rgba(255,255,255,0.2); }
+    .rendered-note-node[data-lane="l2"] { background: radial-gradient(circle at 35% 30%, #c44dff, var(--neon-purple) 60%, #500090); border: 1.5px solid var(--neon-purple); box-shadow: 0 0 10px rgba(161,0,255,0.4), inset 0 0 0 2px rgba(255,255,255,0.2); }
+    .rendered-note-node[data-lane="l3"] { background: radial-gradient(circle at 35% 30%, #4dffff, var(--neon-cyan) 60%, #008090); border: 1.5px solid var(--neon-cyan); box-shadow: 0 0 10px rgba(var(--neon-cyan-rgb),0.4), inset 0 0 0 2px rgba(255,255,255,0.25); }
+    .rendered-note-node[data-lane="l4"] { background: radial-gradient(circle at 35% 30%, #7dff5c, var(--neon-green) 60%, #158000); border: 1.5px solid var(--neon-green); box-shadow: 0 0 10px rgba(57,255,20,0.4), inset 0 0 0 2px rgba(255,255,255,0.25); }
+    .note-type-tap { /* kept for JS compat, no visual diff */ }
+    .note-type-hold { /* kept for JS compat, no visual diff */ }
+    /* Recorded notes that don't land on a snap row are drawn at their exact
+       time instead of being rounded onto a grid row. The dashed edge marks
+       them as off-grid without hiding them. */
+    .off-grid-note { outline: 1px dashed rgba(255, 255, 255, 0.4); outline-offset: 2px; }
+
+    /* Note skin shape overrides (circle default). The .note-skin-* class
+       is set on #gridRowsContainer by the loadEditorNoteSkin() IIFE. */
+    /* Note skin shape overrides. The inline width/height + transform:translate(-50%,-50%)
+       are set by the JS on each note. For shapes that need different proportions (bar)
+       or no transform conflict (diamond), we use !important or clip-path. */
+    .note-skin-square .rendered-note-node { border-radius: 4px; }
+    /* Bar: wide short rectangle (height: 35% of the cell, full note width) —
+       matches the gameplay bar skin which makes notes shorter + wider. */
+    .note-skin-bar .rendered-note-node {
+      border-radius: 4px !important;
+      height: 35% !important;  /* overrides the inline height — short = horizontal bar shape */
+    }
+    /* Diamond: clip-path creates the diamond shape WITHOUT a transform (so the
+       inline transform:translate(-50%,-50%) centering still works — rotate(45deg)
+       would have overridden it + broken the centering). */
+    .note-skin-diamond .rendered-note-node {
+      border-radius: 0;
+      clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+    }
+    .note-skin-arrow .rendered-note-node {
+      border-radius: 0; clip-path: polygon(50% 0, 100% 50%, 80% 50%, 80% 100%, 20% 100%, 20% 50%, 0 50%);
+    }
+
+    /* Hold note: circle head + thin tail. The tail is a separate element
+       (.rendered-hold-note-overlay) positioned absolutely. */
+    .rendered-hold-note-overlay {
+      position: absolute; border-radius: 4px;
+      z-index: 8; cursor: default; overflow: visible;
+    }
+    .rendered-hold-note-overlay .hold-note-label-text { display: none; }
+    .hold-note-resize-handle-grip {
+      position: absolute; bottom: -4px; left: 10%; width: 80%; height: 8px;
+      cursor: ns-resize; background: rgba(255,255,255,0.15); border-radius: 4px;
+      border: 1px solid rgba(255,255,255,0.25);
+    }
+    .hold-note-resize-handle-grip:hover { background: rgba(255,255,255,0.35); }
+
+    /* Ghost preview — semi-transparent note that follows the mouse + snaps
+       to the grid. Shows where the click will land. Tool-aware (tap=circle,
+       hold=circle+tail, delete=red X, move=arrow). */
+    .ghost-note-preview {
+      position: absolute; pointer-events: none; z-index: 12;
+      border-radius: 50%; opacity: 0.45;
+      transition: opacity 0.1s;
+      display: none;
+    }
+    .ghost-note-preview.visible { display: block; }
+    .ghost-note-preview[data-lane="l1"] { background: var(--neon-magenta); border: 1.5px solid var(--neon-magenta); }
+    .ghost-note-preview[data-lane="l2"] { background: var(--neon-purple); border: 1.5px solid var(--neon-purple); }
+    .ghost-note-preview[data-lane="l3"] { background: var(--neon-cyan); border: 1.5px solid var(--neon-cyan); }
+    .ghost-note-preview[data-lane="l4"] { background: var(--neon-green); border: 1.5px solid var(--neon-green); }
+    .ghost-note-preview.is-delete {
+      background: rgba(255,0,119,0.2); border-color: var(--neon-magenta);
+      border-radius: 4px; opacity: 0.7;
+    }
+    .ghost-note-preview.is-delete::after {
+      content: '✕'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      color: var(--neon-magenta); font-size: 14px; font-weight: 800;
+    }
+
+    /* === Automatic mode stage === */
+    .gameplay-editor-stage {
+      flex: 1; min-width: 0; height: 100%; display: flex; justify-content: center;
+      background: #05020a; position: relative; overflow: hidden;
+    }
+    .gameplay-highway-deck {
+      width: min(440px, 100%); height: 100%;
+      background: rgba(12, 6, 22, 0.7);
+      border-left: 1px solid rgba(var(--neon-purple-rgb), 0.25);
+      border-right: 1px solid rgba(var(--neon-purple-rgb), 0.25);
+      position: relative; display: flex;
+    }
+    .highway-lane-line {
+      flex: 1; height: 100%; border-right: 1px solid rgba(255, 255, 255, 0.025); position: relative;
+    }
+    .highway-lane-line:last-child { border-right: none; }
+    .highway-lane-line[data-lane="l1"] { background: linear-gradient(180deg, transparent, rgba(var(--neon-magenta-rgb),0.015)); }
+    .highway-lane-line[data-lane="l2"] { background: linear-gradient(180deg, transparent, rgba(161, 0, 255, 0.015)); }
+    .highway-lane-line[data-lane="l3"] { background: linear-gradient(180deg, transparent, rgba(var(--neon-cyan-rgb),0.015)); }
+    .highway-lane-line[data-lane="l4"] { background: linear-gradient(180deg, transparent, rgba(57, 255, 20, 0.015)); }
+
+    .receptors-alignment-bar {
+      position: absolute; top: calc(100vh - 170px); left: 0; width: 100%; height: 70px;
+      display: flex; pointer-events: none; z-index: 30;
+    }
+    .receptor-lane-target { flex: 1; display: flex; align-items: center; justify-content: center; }
+    .receptor-circle {
+      width: 52px; height: 52px; border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.18);
+      background: rgba(0, 0, 0, 0.6);
+      display: flex; align-items: center; justify-content: center;
+      transition: all 0.08s;
+    }
+    .receptor-lane-target[data-lane="l1"] .receptor-circle { border-color: var(--neon-magenta); }
+    .receptor-lane-target[data-lane="l2"] .receptor-circle { border-color: var(--neon-purple); }
+    .receptor-lane-target[data-lane="l3"] .receptor-circle { border-color: var(--neon-cyan); }
+    .receptor-lane-target[data-lane="l4"] .receptor-circle { border-color: var(--neon-green); }
+    .receptor-circle span.key-lbl { font-size: 14px; font-weight: 800; color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,0.5); }
+    .receptor-circle.lane-pressed-active { transform: scale(0.88); background: rgba(255,255,255,0.15); }
+    .receptor-lane-target[data-lane="l1"] .receptor-circle.lane-pressed-active { box-shadow: 0 0 16px var(--neon-magenta), inset 0 0 8px var(--neon-magenta); border-color: #fff; }
+    .receptor-lane-target[data-lane="l2"] .receptor-circle.lane-pressed-active { box-shadow: 0 0 16px var(--neon-purple), inset 0 0 8px var(--neon-purple); border-color: #fff; }
+    .receptor-lane-target[data-lane="l3"] .receptor-circle.lane-pressed-active { box-shadow: 0 0 16px var(--neon-cyan), inset 0 0 8px var(--neon-cyan); border-color: #fff; }
+    .receptor-lane-target[data-lane="l4"] .receptor-circle.lane-pressed-active { box-shadow: 0 0 16px var(--neon-green), inset 0 0 8px var(--neon-green); border-color: #fff; }
+
+    .auto-scrolling-notes-container { position: absolute; inset: 0; pointer-events: none; z-index: 15; }
+    .auto-scrolling-notes-container.review-mode-active { pointer-events: auto; }
+
+    .live-visual-note {
+      position: absolute; width: 52px; height: 52px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 9px; font-weight: 800; text-transform: uppercase; color: #fff;
+      z-index: 20; box-shadow: 0 4px 10px rgba(0,0,0,0.5); pointer-events: auto;
+      transform: translate(-50%, -50%);
+    }
+    .live-visual-note.active-paused-state { cursor: pointer; }
+    .live-visual-note.active-paused-state:hover { transform: translate(-50%, -50%) scale(1.15); filter: brightness(1.4); border: 2px solid #fff !important; }
+    .live-visual-note[data-lane="l1"] { background: radial-gradient(circle, var(--neon-magenta) 30%, #900040 100%); border: 2px solid var(--neon-magenta); box-shadow: var(--hot-glow); }
+    .live-visual-note[data-lane="l2"] { background: radial-gradient(circle, var(--neon-purple) 30%, #500090 100%); border: 2px solid var(--neon-purple); box-shadow: 0 0 16px rgba(161,0,255,0.4); }
+    .live-visual-note[data-lane="l3"] { background: radial-gradient(circle, var(--neon-cyan) 30%, #008090 100%); border: 2px solid var(--neon-cyan); box-shadow: var(--cyan-glow); color: #000; }
+    .live-visual-note[data-lane="l4"] { background: radial-gradient(circle, var(--neon-green) 30%, #158000 100%); border: 2px solid var(--neon-green); box-shadow: var(--green-glow); color: #000; }
+
+    .live-visual-note-tail {
+      position: absolute; width: 24px;
+      background: linear-gradient(to bottom, rgba(var(--neon-cyan-rgb),0.6), rgba(var(--neon-purple-rgb), 0.15));
+      border-left: 2px solid var(--neon-cyan); border-right: 2px solid var(--neon-cyan);
+      z-index: 10; pointer-events: none; transform: translateX(-50%);
+    }
+
+    .scrub-paused-indicator-line {
+      position: absolute; top: calc(100vh - 135px); left: 0; width: 100%; height: 2px;
+      background: var(--neon-green); box-shadow: var(--green-glow);
+      z-index: 25; display: none; pointer-events: none;
+    }
+    .scrub-paused-indicator-line::after {
+      content: 'PLAYHEAD'; position: absolute; right: -90px; top: -7px;
+      font-size: 9px; font-weight: 700; color: var(--neon-green); letter-spacing: 1px;
+    }
+
+    .resume-point-marker-line {
+      position: absolute; left: 0; width: 100%; height: 2px;
+      background: repeating-linear-gradient(90deg, var(--neon-amber) 0 8px, transparent 8px 16px);
+      box-shadow: var(--amber-glow); z-index: 27; pointer-events: none;
+    }
+    .resume-point-marker-line::after {
+      content: 'RESUME POINT'; position: absolute; left: 8px; top: -16px;
+      font-size: 9px; font-weight: 700; color: var(--neon-amber); letter-spacing: 1px;
+      background: rgba(0,0,0,0.65); padding: 2px 8px; border-radius: 4px; white-space: nowrap;
+    }
+
+    /* === Record-mode time markers (the automatic workspace's equivalent of
+       manual mode's per-row time labels): horizontal gridlines + timestamps
+       that scroll past with the notes. === */
+    .auto-time-marker {
+      position: absolute; left: 0; width: 100%; height: 1px;
+      background: rgba(255, 255, 255, 0.07);
+      z-index: 5; pointer-events: none;
+    }
+    .auto-time-marker span {
+      position: absolute; left: 12px; top: 3px;
+      font-size: 9px; font-weight: 700; letter-spacing: 1px;
+      color: rgba(255, 255, 255, 0.35);
+      font-family: 'Consolas', 'Monaco', monospace;
+    }
+    /* The stage is click-to-seek while paused (review/playback-paused) —
+       cursor hints at it, notes keep their own pointer cursor. */
+    .gameplay-editor-stage.seek-enabled { cursor: ns-resize; }
+
+    .paused-review-mode-banner {
+      position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+      background: rgba(var(--neon-cyan-rgb),0.1); border: 1px solid var(--neon-cyan);
+      padding: 10px 20px; border-radius: 24px;
+      font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase;
+      color: var(--neon-cyan); box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+      display: none; z-index: 40; text-align: center; line-height: 1.4;
+    }
+    .paused-review-mode-banner span { font-size: 9px; opacity: 0.8; font-weight: 400; }
+
+    .countdown-curtain-overlay {
+      position: absolute; inset: 0; background: rgba(4, 2, 8, 0.85); backdrop-filter: blur(6px);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 50; opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+    }
+    .countdown-curtain-overlay.active-curtain { opacity: 1; pointer-events: auto; }
+    .countdown-giant-digits {
+      font-size: 100px; font-weight: 900; color: var(--neon-cyan);
+      text-shadow: var(--cyan-glow); transform: scale(0.5); opacity: 0;
+      transition: all 0.3s var(--ease-juicy);
+    }
+    .countdown-giant-digits.pulse-digit { transform: scale(1); opacity: 1; }
+
+    /* === Export modal === */
+    .export-modal-overlay {
+      position: fixed; inset: 0; width: 100vw; height: 100vh;
+      background: rgba(4, 1, 9, 0.92); backdrop-filter: blur(12px);
+      display: flex; justify-content: center; align-items: center;
+      z-index: 100; opacity: 0; pointer-events: none; transition: opacity 0.3s;
+    }
+    .export-modal-overlay.modal-visible { opacity: 1; pointer-events: auto; }
+    .export-modal-card {
+      width: 100%; max-width: 560px;
+      background: var(--bg-panel); border: 1px solid rgba(161, 0, 255, 0.25);
+      border-radius: var(--radius-xl); padding: 32px;
+      display: flex; flex-direction: column; gap: 16px;
+      box-shadow: 0 24px 64px rgba(0,0,0,0.6);
+    }
+    .export-modal-card h2 { font-size: 18px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; }
+    .export-modal-card p { font-size: 12px; color: var(--text-muted); }
+    .code-output-textarea {
+      width: 100%; height: 240px;
+      background: #09040f; border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md); padding: 16px;
+      color: var(--neon-green); font-family: 'JetBrains Mono', monospace;
+      font-size: 12px; resize: none; outline: none; overflow-y: auto;
+    }
+    .modal-actions-row { display: flex; gap: 12px; }
+    .modal-actions-row .ctrl-action-btn { flex: 1; }
+
+    /* Draft list panel (JS-injected drawer) */
+    #draftListPanel {
+      position: fixed; top: 0; right: 0; height: 100vh; width: 340px;
+      background: var(--bg-panel); border-left: 1px solid var(--border-subtle);
+      box-shadow: -8px 0 32px rgba(0,0,0,0.5); z-index: 200;
+      padding: 20px; overflow-y: auto;
+      transform: translateX(100%); transition: transform 0.3s var(--ease-juicy);
+    }
+    #draftListPanel.visible { transform: translateX(0); }
+    #draftListPanel h3 { font-size: 14px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 16px; }
+    #draftListPanel .draft-item {
+      padding: 12px; background: rgba(255,255,255,0.03); border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm); margin-bottom: 8px; cursor: pointer; transition: all 0.15s;
+    }
+    #draftListPanel .draft-item:hover { background: rgba(255,255,255,0.06); border-color: var(--neon-cyan); }
+    #draftListPanel .draft-title { font-size: 12px; font-weight: 700; color: #fff; margin-bottom: 4px; }
+    #draftListPanel .draft-meta { font-size: 10px; color: var(--text-muted); }
+
+    /* === A.R.L Mode (same overrides as the rest of the game) === */
+    body.arl-no-transitions *, body.arl-no-transitions *::before, body.arl-no-transitions *::after {
+      transition: none !important; animation: none !important;
+    }
+    body.arl-no-shadows * {
+      box-shadow: none !important; text-shadow: none !important;
+      backdrop-filter: none !important; -webkit-backdrop-filter: none !important; filter: none !important;
+    }
+    body.arl-no-background .bg-particle, body.arl-no-background .particle-field,
+    body.arl-no-background .bg-grid, body.arl-no-background .bg-glow-magenta,
+    body.arl-no-background .bg-glow-purple, body.arl-no-background .bg-rings-container {
+      display: none !important;
+    }
+    body.arl-no-visualizer .visualizer-container, body.arl-no-visualizer .hero-bars-wrapper { display: none !important; }
+    body.skeleton-mode, body.skeleton-mode * {
+      background: transparent !important; background-image: none !important;
+      border: none !important; border-radius: 0 !important;
+      box-shadow: none !important; text-shadow: none !important;
+      backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+      filter: none !important; animation: none !important; transition: none !important;
+      transform: none !important;
+      letter-spacing: normal !important; text-transform: none !important;
+    }
+    body.skeleton-mode *:not(.hidden) { opacity: 1 !important; }
+    body.skeleton-mode .hidden { opacity: 0 !important; pointer-events: none !important; }
+    body.skeleton-mode .interact-scrim.hidden { display: none !important; }
+    body.skeleton-mode { background: #111 !important; color: #ddd !important; font-family: monospace !important; font-size: 14px !important; }
+    body.skeleton-mode button, body.skeleton-mode .nav-btn, body.skeleton-mode a,
+    body.skeleton-mode input, body.skeleton-mode select {
+      background: #2a2a2a !important; border: 1px solid #555 !important;
+      color: #ddd !important; padding: 6px 12px !important;
+      border-radius: 4px !important; cursor: pointer !important; display: inline-block !important;
+    }
+    body.skeleton-mode button:hover, body.skeleton-mode .nav-btn:hover, body.skeleton-mode a:hover {
+      background: #383838 !important; border-color: #888 !important; color: #fff !important;
+    }
+  </style>
+  <link rel="stylesheet" href="mobile.css?v=20261127n">
+</head>
+<body>
+
+  <div class="bg-grid"></div>
+  <div class="bg-glow"></div>
+
+<!-- =========================================================================
+     PROJECT HUB SCREEN
+     ========================================================================= -->
+  <section class="app-screen" id="screenProjectHub">
+    <div class="editor-topbar">
+      <div class="topbar-left">
+        <button class="topbar-back-btn" id="btnRouteBackToMainIndex">
+          <span class="back-arrow">←</span>
+          <span>Exit</span>
+        </button>
+        <div class="topbar-title-block">
+          <div class="topbar-eyebrow">Chart Editor</div>
+          <div class="topbar-title">My Projects</div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <button class="btn btn-secondary" id="btnNewProject">+ New Project</button>
+      </div>
+    </div>
+
+    <div id="projectGridContainer" class="project-grid"></div>
+
+    <div class="empty-state" id="emptyState" style="display:none;">
+      <div class="empty-state-icon">♪</div>
+      <div class="empty-state-title">No Projects Yet</div>
+      <div class="empty-state-desc">Start charting a new song — your projects will appear here for quick access next time.</div>
+      <button class="btn btn-primary" id="btnNewProjectEmpty">+ Create New Project</button>
+    </div>
+  </section>
+
+  <!-- =========================================================================
+       MODE SELECT SCREEN
+       ========================================================================= -->
+  <section class="app-screen screen-hidden-right" id="screenModeSelect">
+    <div class="editor-topbar">
+      <div class="topbar-left">
+        <button class="topbar-back-btn" id="btnBackToProjectHub">
+          <span class="back-arrow">←</span>
+          <span>Projects</span>
+        </button>
+        <div class="topbar-title-block">
+          <div class="topbar-eyebrow">New Chart</div>
+          <div class="topbar-title">Choose Mode</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="menu-title-block">
+      <h2>New Chart</h2>
+      <h1>Choose Your Mode</h1>
+      <p>Manual editing gives you precise control. Record mode lets you chart by feel.</p>
+    </div>
+
+    <div class="mode-cards-container">
+      <div class="mode-card" id="btnTriggerManualMode">
+        <div class="mode-card-badge">Recommended</div>
+        <div class="mode-card-icon">▦</div>
+        <div>
+          <h3>Manual Editing</h3>
+          <p>Click notes onto a grid at exact timestamps. Best for precise placement and fine-tuning.</p>
+        </div>
+        <div class="mode-tag">Open Grid Editor →</div>
+      </div>
+
+      <div class="mode-card card-alt" id="btnTriggerAutomaticMode">
+        <div class="mode-card-icon">●</div>
+        <div>
+          <h3>Record Mode</h3>
+          <p>Play your song and press keys in real time. Great for charting by feel and prototyping.</p>
+        </div>
+        <div class="mode-tag" style="color: var(--neon-cyan);">Open Recorder →</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================================
+       UPLOAD GATEWAY SCREEN
+       ========================================================================= -->
+  <section class="app-screen screen-hidden-right" id="screenUploadGateway">
+    <div class="editor-topbar">
+      <div class="topbar-left">
+        <button class="topbar-back-btn" id="btnCancelUploadToHub">
+          <span class="back-arrow">←</span>
+          <span>Back</span>
+        </button>
+        <div class="topbar-title-block">
+          <div class="topbar-eyebrow" id="lblUploadGatewayContextSubtitle">Load Audio</div>
+          <div class="topbar-title" id="lblUploadGatewayContextTitle">Load Audio Track</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="menu-title-block">
+      <h2 id="lblUploadGatewayContextSubtitle2">Load Audio</h2>
+      <h1 id="lblUploadGatewayContextTitle2">Drop Your Audio</h1>
+      <p>Your chart syncs to this audio file. WAV works for editing, but publishing requires MP3, OGG/Opus, M4A, AAC, or WebM.</p>
+    </div>
+
+    <div class="upload-dropzone-box" id="uploadDropzone">
+      <div class="upload-icon-cloud">⇪</div>
+      <div class="upload-headline">Drop your MP3 here</div>
+      <div class="upload-sub">or click to browse — your audio stays on this device while you edit; publishing uploads it to our Supabase Storage and sends the thumbnail for automated moderation.</div>
+      <input type="file" id="nativeAudioFileInput" class="native-file-hook" accept="audio/mp3,audio/mpeg,audio/wav,audio/ogg">
+      <label for="nativeAudioFileInput" class="custom-file-trigger-btn">Browse Files</label>
+      <div class="upload-formats">
+        <span>MP3</span>
+        <span>WAV (local only)</span>
+        <span>OGG</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================================
+       MANUAL WORKSPACE SCREEN
+       ========================================================================= -->
+  <section class="app-screen screen-hidden-right" id="screenManualWorkspace" style="padding: 0; align-items: stretch; justify-content: flex-start;">
+    <div class="editor-layout-wrapper">
+      <aside class="editor-control-panel">
+        <div class="panel-header">
+          <div class="panel-header-track">
+            <div class="track-title-node manual-track-lbl">No Audio Loaded</div>
+            <div class="track-time-stamp" id="lblManualTrackTimeProgress">00:00.000 / 00:00.000</div>
+          </div>
+          <button class="panel-close-btn btnAbandonWorkspaceAction" title="Close Canvas">✕</button>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-card-title"><span class="card-icon">▶</span> Playback</div>
+          <div class="playback-ctrl-row">
+            <button class="ctrl-action-btn" id="btnToggleManualPlayback">▶ Play</button>
+            <button class="ctrl-action-btn" id="btnStopManualPlayback">↻ Reset</button>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-card-title"><span class="card-icon">⚒</span> Tools</div>
+          <div class="tool-grid-matrix">
+            <div class="tool-select-row active-tool" data-tool="tap">
+              <span class="tool-icon">●</span>
+              <span class="tool-label">Tap</span>
+              <span class="tool-key">1</span>
+            </div>
+            <div class="tool-select-row" data-tool="hold">
+              <span class="tool-icon">▮</span>
+              <span class="tool-label">Hold</span>
+              <span class="tool-key">2</span>
+            </div>
+            <div class="tool-select-row" data-tool="delete">
+              <span class="tool-icon">✕</span>
+              <span class="tool-label">Delete</span>
+              <span class="tool-key">3</span>
+            </div>
+            <div class="tool-select-row" data-tool="move">
+              <span class="tool-icon">↔</span>
+              <span class="tool-label">Move</span>
+              <span class="tool-key">4</span>
+            </div>
+          </div>
+          <div class="panel-tip" id="holdNoteTip">
+            <b>Hold notes</b> start at 200ms. Drag the bottom edge of a placed hold note to resize its tail.
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-card-title"><span class="card-icon">⌗</span> Snap</div>
+          <div class="offset-row">
+            <input type="range" id="snapResolutionSlider" min="0" max="7" step="1" value="1" aria-label="Grid snap interval">
+            <span class="offset-value" id="snapResolutionValueDisplay">200 ms</span>
+          </div>
+        </div>
+
+        <button class="btn-export-manifest" id="btnManualExportTrigger">⬇ Compile & Export</button>
+      </aside>
+
+      <div class="timeline-view-deck">
+        <div class="lanes-header-strip">
+          <div class="lane-label-node" data-lane-color="1">Lane 1</div>
+          <div class="lane-label-node" data-lane-color="2">Lane 2</div>
+          <div class="lane-label-node" data-lane-color="3">Lane 3</div>
+          <div class="lane-label-node" data-lane-color="4">Lane 4</div>
+        </div>
+        <div class="grid-scroll-viewport" id="gridScrollViewport">
+          <div class="grid-rows-container" id="gridRowsContainer"></div>
+          <!-- Ghost preview: follows the mouse + snaps to the grid -->
+          <div class="ghost-note-preview" id="ghostNotePreview"></div>
+          <!-- Draggable playhead marker (QOL #9a): a thin horizontal line that
+               tracks the current playback position + has a grabbable handle on
+               the left edge. Dragging the handle seeks the audio to the row at
+               the cursor's Y position. The line itself doesn't catch pointer
+               events (so it never blocks note placement). -->
+          <div class="manual-playhead-line" id="manualPlayheadLine" aria-hidden="true">
+            <div class="manual-playhead-handle" id="manualPlayheadHandle" title="Drag to seek" role="slider" tabindex="0"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================================
+       AUTOMATIC WORKSPACE SCREEN
+       ========================================================================= -->
+  <section class="app-screen screen-hidden-right" id="screenAutomaticWorkspace" style="padding: 0; align-items: stretch; justify-content: flex-start;">
+    <div class="editor-layout-wrapper">
+
+      <aside class="editor-control-panel">
+        <div class="panel-header">
+          <div class="panel-header-track">
+            <div class="track-title-node auto-track-lbl">No Audio Loaded</div>
+            <div class="track-time-stamp" id="lblAutoTrackTimeProgress">00:00.000 / 00:00.000</div>
+          </div>
+          <button class="panel-close-btn btnAbandonWorkspaceAction" title="Close">✕</button>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-card-title"><span class="card-icon">●</span> Recording</div>
+          <button class="btn-record" id="btnTriggerAutoRecordStart">
+            <span>⬤</span>
+            <span>Start Recording</span>
+          </button>
+          <button class="ctrl-action-btn" id="btnPreviewChart" style="border-color:var(--neon-cyan); color:var(--neon-cyan); background:rgba(var(--neon-cyan-rgb),0.06);">
+            <span>▶</span>
+            <span>Preview Chart</span>
+          </button>
+          <button class="ctrl-action-btn" id="btnPlayFromPlayhead" style="border-color:var(--neon-amber); color:var(--neon-amber); background:rgba(255,170,0,0.06);">
+            <span>⟳</span>
+            <span>Play From Playhead</span>
+          </button>
+          <div class="offset-help" style="margin-top:8px;">Start Recording begins at the current playhead and keeps existing notes. Use Reset to clear the chart first.</div>
+          <div class="playback-ctrl-row">
+            <button class="ctrl-action-btn" id="btnToggleAutoPauseState">⏸ Pause <span style="opacity:0.6; font-size:9px; margin-left:4px;">SPACE</span></button>
+            <button class="ctrl-action-btn" id="btnResetAutoTracking">↻ Reset</button>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-card-title"><span class="card-icon">⌨</span> Key Binds</div>
+          <div class="keybinds-grid">
+            <div class="keybind-cell" data-lane="l1">
+              <span class="keybind-lane">L1</span>
+              <span class="keybind-key">D</span>
+            </div>
+            <div class="keybind-cell" data-lane="l2">
+              <span class="keybind-lane">L2</span>
+              <span class="keybind-key">F</span>
+            </div>
+            <div class="keybind-cell" data-lane="l3">
+              <span class="keybind-lane">L3</span>
+              <span class="keybind-key">J</span>
+            </div>
+            <div class="keybind-cell" data-lane="l4">
+              <span class="keybind-lane">L4</span>
+              <span class="keybind-key">K</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-card-title"><span class="card-icon">↕</span> Scroll Speed</div>
+          <select id="selectAutoPixelsPerMs" class="config-dropdown-selector">
+            <option value="0.4">Slow</option>
+            <option value="0.7" selected>Normal</option>
+            <option value="1.0">Fast</option>
+          </select>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-card-title"><span class="card-icon">±</span> Audio Offset</div>
+          <div class="offset-help">If notes feel early or late, shift them. <b style="color:#fff;">Positive</b> = recorded too early (shift forward). <b style="color:#fff;">Negative</b> = too late (shift back).</div>
+          <div class="offset-row">
+            <input type="range" id="audioOffsetSlider" min="-300" max="300" value="0" step="5">
+            <span class="offset-value" id="audioOffsetValueDisplay">0 ms</span>
+          </div>
+          <button class="ctrl-action-btn offset-apply-btn" id="btnApplyAudioOffset">Apply Offset to Chart</button>
+        </div>
+
+        <button class="btn-export-manifest" id="btnAutoExportTrigger">⬇ Compile &amp; Export</button>
+      </aside>
+
+      <div class="gameplay-editor-stage" id="gameplayEditorStage">
+
+        <div class="paused-review-mode-banner" id="pausedReviewModeBanner">
+          PAUSED — REVIEW MODE<br>
+          <span>Scroll to navigate. Click a note to delete it.<br>Resuming will snap back to where you paused.</span>
+        </div>
+
+        <div class="countdown-curtain-overlay" id="countdownCurtainOverlay">
+          <div class="countdown-giant-digits" id="countdownGiantDigits">3</div>
+        </div>
+
+        <div class="gameplay-highway-deck" id="gameplayHighwayDeck">
+
+          <div class="highway-lane-line" data-lane="l1"></div>
+          <div class="highway-lane-line" data-lane="l2"></div>
+          <div class="highway-lane-line" data-lane="l3"></div>
+          <div class="highway-lane-line" data-lane="l4"></div>
+
+          <div class="auto-scrolling-notes-container" id="autoScrollingNotesContainer"></div>
+
+          <div class="scrub-paused-indicator-line" id="scrubPausedIndicatorLine"></div>
+
+          <div class="receptors-alignment-bar">
+            <div class="receptor-lane-target" data-lane="l1"><div class="receptor-circle" id="rc_l1"><span class="key-lbl">D</span></div></div>
+            <div class="receptor-lane-target" data-lane="l2"><div class="receptor-circle" id="rc_l2"><span class="key-lbl">F</span></div></div>
+            <div class="receptor-lane-target" data-lane="l3"><div class="receptor-circle" id="rc_l3"><span class="key-lbl">J</span></div></div>
+            <div class="receptor-lane-target" data-lane="l4"><div class="receptor-circle" id="rc_l4"><span class="key-lbl">K</span></div></div>
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+  </section>
+
+  <!-- =========================================================================
+       EXPORT MODAL
+       ========================================================================= -->
+  <div class="export-modal-overlay" id="exportModalOverlay">
+    <div class="export-modal-card">
+      <h2>Chart Exported</h2>
+      <p>Paste this into your gameplay script or save it as a draft.</p>
+      <textarea class="code-output-textarea" id="txtCompiledChartJSONOutput" readonly></textarea>
+      <div class="modal-actions-row">
+        <button class="ctrl-action-btn" id="btnCopyJsonToClipboard" style="border-color: var(--neon-cyan); color: var(--neon-cyan);">⎘ Copy Chart JSON</button>
+        <button class="ctrl-action-btn" id="btnCloseExportModalOverlay">← Back to Editor</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const WORKER_URL = 'https://rhythm-game-api.rhythmminus.workers.dev';
+    async function workerPost(endpoint, body) {
+      const res = await fetch(`${WORKER_URL}${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        const e = await res.json().catch(() => ({}));
+        throw new Error(e.error || `Request failed (${res.status})`);
+      }
+      return res.json();
+    }
+
+    const screenModeSelect = document.getElementById('screenModeSelect');
+    const screenUploadGateway = document.getElementById('screenUploadGateway');
+    const screenManualWorkspace = document.getElementById('screenManualWorkspace');
+    const screenAutomaticWorkspace = document.getElementById('screenAutomaticWorkspace');
+
+    let chosenOperationMode = 'manual'; 
+    let chartManifestMapArray = [];      
+    let scaleVelocityPixelsPerMs = 0.7;  
+    let systemPausedReviewOffsetMs = 0;  
+    let maxRecordedElapsedMs = 0; // furthest point reached during recording (used for end-of-take view; scrubbing is no longer capped by it)
+    let pausedAtMs = 0; // exact song-time where recording was paused - resuming snaps back here
+
+    // Cancellable async work. Without these, a countdown or an IDB poll could
+    // still fire after Reset / Back / New Project and yank the editor into a
+    // stale state.
+    let pendingGatewayPoll = null;
+    let activeCountdownToken = null;
+    let countdownGeneration = 0;
+    let audioLoadToken = 0;
+
+    function cancelPendingGatewayPoll() {
+      if (pendingGatewayPoll !== null) {
+        clearInterval(pendingGatewayPoll);
+        pendingGatewayPoll = null;
+      }
+    }
+
+    function cancelActiveCountdown() {
+      countdownGeneration++;
+      if (activeCountdownToken !== null) {
+        clearInterval(activeCountdownToken);
+        activeCountdownToken = null;
+      }
+      document.getElementById('countdownCurtainOverlay')?.classList.remove('active-curtain');
+      document.getElementById('countdownGiantDigits')?.classList.remove('pulse-digit');
+    }
+
+    function resetEditorSessionState() {
+      cancelPendingGatewayPoll();
+      cancelActiveCountdown();
+      clearManualUndoStack();
+      clearLiveHeldNoteState();
+      isCurrentlyRecordingAutoEngine = false;
+      isPreviewingChart = false;
+      systemPausedReviewOffsetMs = 0;
+      maxRecordedElapsedMs = 0;
+      pausedAtMs = 0;
+      resumeAnchorLockActive = false;
+    }
+
+    let nativeAudioDOMObject = new Audio();
+    let nativeAudioExpectedSrc = null;
+    (function() { try { const s = RhythmShared.getSavedSettings(); if (typeof s.songVolume === 'number') nativeAudioDOMObject.volume = s.songVolume; } catch(e) {} })();
+
+    // The editor has its own shortcuts (1-4, lane keys, Ctrl+Z), so only block
+    // media hotkeys that would hijack the loaded song during playback.
+    RhythmShared.keepAudioFocusFree(nativeAudioDOMObject);
+    RhythmShared.registerAppMediaElement(nativeAudioDOMObject);
+    const nativeAudioGuard = RhythmShared.guardAudioSeeks(nativeAudioDOMObject, {
+      getExpectedSrc: () => nativeAudioExpectedSrc
+    });
+    function setNativeAudioSource(src) {
+      nativeAudioExpectedSrc = src;
+      if (nativeAudioGuard && typeof nativeAudioGuard.setSource === 'function') nativeAudioGuard.setSource(src);
+      else nativeAudioDOMObject.src = src;
+    }
+    function clearNativeAudioSource() {
+      nativeAudioExpectedSrc = null;
+      if (nativeAudioGuard && typeof nativeAudioGuard.clearSource === 'function') nativeAudioGuard.clearSource();
+      else { nativeAudioDOMObject.removeAttribute('src'); nativeAudioDOMObject.load(); }
+    }
+    RhythmShared.registerMediaHotkeyGuard({
+      isActive: () => !!(nativeAudioDOMObject.src && !nativeAudioDOMObject.paused),
+      isAllowed: (e, key) => {
+        if (e.key === 'Escape' || ['1', '2', '3', '4'].indexOf(e.key) !== -1) return true;
+        if (typeof keyBindLaneReferenceDecoderMap !== 'undefined' &&
+            key in keyBindLaneReferenceDecoderMap) return true;
+        return false;
+      }
+    });
+
+    let loadedAudioRuntimeDurationSec = 0;
+    let activeAudioFileBlob = null; // raw File/Blob of the currently loaded track - carried to verification
+
+    const laneHorizontalCenterPositions = { l1: '12.5%', l2: '37.5%', l3: '62.5%', l4: '87.5%' };
+
+const screenProjectHub = document.getElementById('screenProjectHub');
+
+    // ---- PROJECT HUB ----
+
+    function renderProjectHub() {
+      const drafts = loadAllDrafts();
+      const draftList = Object.values(drafts).sort((a, b) => new Date(b.savedAt) - new Date(a.savedAt));
+      const grid = document.getElementById('projectGridContainer');
+      const emptyState = document.getElementById('emptyState');
+
+      if (draftList.length === 0) {
+        // Hide the grid, show the designed empty state (icon + CTA).
+        grid.style.display = 'none';
+        if (emptyState) emptyState.style.display = 'flex';
+        return;
+      }
+      // Show the grid, hide the empty state.
+      grid.style.display = '';
+      if (emptyState) emptyState.style.display = 'none';
+
+      // Drafts live in localStorage (attacker-editable). Build DOM nodes with
+      // textContent + listeners instead of interpolating titles/ids into HTML
+      // or inline onclick attributes — either sink would allow stored XSS.
+      grid.innerHTML = '';
+      for (const d of draftList) {
+        const card = document.createElement('div');
+        card.className = 'project-card';
+
+        const titleEl = document.createElement('div');
+        titleEl.className = 'project-card-title';
+        titleEl.textContent = d.title || 'Untitled Draft';
+        card.appendChild(titleEl);
+
+        const savedEl = document.createElement('div');
+        savedEl.className = 'project-card-meta';
+        savedEl.textContent = 'Last saved ' + new Date(d.savedAt).toLocaleString();
+        card.appendChild(savedEl);
+
+        const publishEl = document.createElement('div');
+        publishEl.className = 'project-card-meta';
+        const draftState = RhythmShared.draftVerificationState(d, d.chart, null);
+        if (draftState.published) {
+          publishEl.style.color = 'var(--neon-green)';
+        } else if (draftState.verifiedNotUploaded) {
+          publishEl.style.color = 'var(--neon-cyan)';
+        } else {
+          publishEl.style.color = 'var(--neon-amber)';
+        }
+        publishEl.textContent = verificationStatusLabel(d, d.chart, null);
+        card.appendChild(publishEl);
+
+        const notesEl = document.createElement('div');
+        notesEl.className = 'project-card-meta';
+        const noteCount = Array.isArray(d.chart) ? d.chart.length : 0;
+        notesEl.innerHTML = noteCount + ' notes &nbsp;·&nbsp; ' +
+          RhythmShared.difficultyBadge(safeDraftDifficulty(d.chart));
+        card.appendChild(notesEl);
+
+        const actions = document.createElement('div');
+        actions.setAttribute('style', 'display:flex; gap:6px; margin-top:4px;');
+        actions.appendChild(editorActionButton('Open', 'btn btn-primary',
+          'flex:1; padding:8px 12px; font-size:10px;', () => openProjectInEditor(d.id)));
+        const renameBtn = editorActionButton('✎', 'btn-icon', '', () => renameProject(d.id));
+        renameBtn.title = 'Rename';
+        actions.appendChild(renameBtn);
+        const deleteBtn = editorActionButton('✕', 'btn-icon danger', '', () => deleteProjectFromHub(d.id));
+        deleteBtn.title = 'Delete';
+        actions.appendChild(deleteBtn);
+        card.appendChild(actions);
+
+        grid.appendChild(card);
+      }
+    }
+
+    // Safe helpers shared by both draft lists. IDs/titles are never trusted as
+    // markup or JavaScript source — handlers close over the raw id instead.
+    function editorActionButton(label, className, styleText, handler) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = className;
+      if (styleText) btn.setAttribute('style', styleText);
+      btn.textContent = label;
+      btn.addEventListener('click', handler);
+      return btn;
+    }
+
+    function safeDraftDifficulty(chart) {
+      const raw = Number(RhythmShared.calculateChartDifficulty(chart));
+      return Number.isFinite(raw) ? Math.max(1, Math.min(15, Math.round(raw))) : 1;
+    }
+
+    function openProjectInEditor(draftId) {
+      const drafts = loadAllDrafts();
+      const draft = drafts[draftId];
+      if (!draft) return;
+
+      resetEditorSessionState();
+      // Never carry the previous project's audio into this one while IDB loads.
+      activeAudioFileBlob = null;
+      loadedAudioRuntimeDurationSec = 0;
+      clearNativeAudioSource();
+      document.querySelectorAll('.manual-track-lbl, .auto-track-lbl').forEach(el => el.innerText = 'No Audio Loaded');
+
+      chartManifestMapArray = draft.chart || [];
+      setCurrentDraftId(draftId);
+      const noteFrontierMs = chartManifestMapArray.reduce(
+        (max, n) => Math.max(max, (Number(n[1]) || 0) + (Number(n[2]) || 0)), 0);
+      maxRecordedElapsedMs = noteFrontierMs;
+      pausedAtMs = noteFrontierMs;
+      systemPausedReviewOffsetMs = noteFrontierMs;
+
+      const loadToken = ++audioLoadToken;
+
+      // Restore audio from this account's IndexedDB slot. The shared helper
+      // falls back only to this account's verification slot, never to another
+      // account's unscoped song.
+      RhythmShared.loadAudioBlob(draftId).then(blob => {
+        if (loadToken === audioLoadToken) applyAudioBlob(blob);
+      });
+
+      function applyAudioBlob(blob) {
+        if (loadToken !== audioLoadToken || !blob) return;
+        const file = new File([blob], draft.audioName || 'track.mp3', { type: draft.audioType || 'audio/mpeg' });
+        activeAudioFileBlob = file;
+        document.querySelectorAll('.manual-track-lbl, .auto-track-lbl').forEach(el => el.innerText = file.name);
+        const url = URL.createObjectURL(file);
+        setNativeAudioSource(url);
+        nativeAudioDOMObject.load();
+        nativeAudioDOMObject.onloadedmetadata = () => {
+          if (loadToken !== audioLoadToken) return;
+          loadedAudioRuntimeDurationSec = nativeAudioDOMObject.duration;
+        };
+        // Keep the shared verification slot in sync with this project.
+        saveAudioToIndexedDB(file, draftId).catch(err => console.warn('Could not sync audio slot:', err));
+      }
+
+      // Go straight to mode select, skip upload gateway since audio is already loaded
+      screenProjectHub.classList.add('screen-hidden-left');
+      screenModeSelect.classList.remove('screen-hidden-right');
+      screenModeSelect.classList.remove('screen-hidden-left');
+    }
+
+    async function renameProject(draftId) {
+      const drafts = loadAllDrafts();
+      const draft = drafts[draftId];
+      if (!draft) return;
+      const newName = prompt('Rename project:', draft.title);
+      if (!newName || !newName.trim()) return;
+      const trimmed = newName.trim();
+      // Chart titles are NOT usernames — they're free-form text. The worker's
+      // /api/prepare-chart-upload route already enforces "1–120 chars after
+      // trim" and the schema column is plain `text NOT NULL` with no CHECK. Previously
+      // this called /api/validate-username (which rejects spaces via the
+      // regex ^[A-Za-z0-9_-]+$), making it impossible to rename a draft to
+      // anything with a space. That call is removed.
+      if (trimmed.length > 120) {
+        alert('Title is too long (max 120 characters).');
+        return;
+      }
+      draft.title = trimmed;
+      saveDraftToDisk(draftId, draft);
+      renderProjectHub();
+    }
+
+    function deleteProjectFromHub(draftId) {
+      if (!confirm('Delete this project permanently? This cannot be undone.')) return;
+      const drafts = loadAllDrafts();
+      delete drafts[draftId];
+      localStorage.setItem(draftsStorageKey(), JSON.stringify(drafts));
+      if (getCurrentDraftId() === draftId) localStorage.removeItem(activeDraftIdStorageKey());
+      renderProjectHub();
+    }
+
+    // New project — clear state and go to mode select
+    document.getElementById('btnNewProject').addEventListener('click', () => {
+      resetEditorSessionState();
+      chartManifestMapArray = [];
+      activeAudioFileBlob = null;
+      loadedAudioRuntimeDurationSec = 0;
+      clearNativeAudioSource();
+      localStorage.removeItem(activeDraftIdStorageKey());
+      document.querySelectorAll('.manual-track-lbl, .auto-track-lbl').forEach(el => el.innerText = 'No Audio Loaded');
+
+      screenProjectHub.classList.add('screen-hidden-left');
+      screenModeSelect.classList.remove('screen-hidden-right');
+      screenModeSelect.classList.remove('screen-hidden-left');
+    });
+
+    document.getElementById('btnBackToProjectHub').addEventListener('click', () => {
+      cancelPendingGatewayPoll();
+      screenModeSelect.classList.add('screen-hidden-right');
+      screenProjectHub.classList.remove('screen-hidden-left');
+      renderProjectHub();
+    });
+
+    document.getElementById('btnTriggerManualMode').addEventListener('click', () => { routeToUploadGatewayStage('manual'); });
+    document.getElementById('btnTriggerAutomaticMode').addEventListener('click', () => { routeToUploadGatewayStage('automatic'); });
+
+    document.getElementById('btnCancelUploadToHub').addEventListener('click', () => {
+      screenUploadGateway.classList.add('screen-hidden-right');
+      // If a project is loaded (has audio), go back to mode select; otherwise back to hub
+      if (activeAudioFileBlob) {
+        screenModeSelect.classList.remove('screen-hidden-left');
+      } else {
+        screenProjectHub.classList.remove('screen-hidden-left');
+        renderProjectHub();
+      }
+    });
+
+    document.getElementById('btnRouteBackToMainIndex').addEventListener('click', async () => {
+      // Save any work before leaving the editor entirely.
+      await saveIfHasContent();
+      RhythmShared.transitionTo('index.html');
+    });
+
+    // Safety net: persist the in-memory chart if the tab is closed/refreshed
+    // mid-editing. localStorage writes are synchronous, and the audio is
+    // already in IndexedDB (saved when the file was selected), so this is
+    // reliable enough as a last resort.
+    window.addEventListener('beforeunload', () => {
+      if ((chosenOperationMode === 'manual' || chosenOperationMode === 'automatic')
+          && chartManifestMapArray.length > 0) {
+        try { saveCurrentChartAsDraft(); } catch (e) {}
+      }
+    });
+
+
+    // Cache audio in this account's IndexedDB slot so it survives reloads and
+    // verification, without crossing over to another logged-in account.
+function saveAudioToIndexedDB(fileBlob, draftId) {
+  return RhythmShared.saveAudioBlob(fileBlob, draftId);
+}
+
+function routeToUploadGatewayStage(modeSelection) {
+      cancelPendingGatewayPoll();
+      chosenOperationMode = modeSelection;
+      document.getElementById('lblUploadGatewayContextTitle').innerText = modeSelection === 'manual' ? "Load Audio" : "Load Audio";
+      document.getElementById('lblUploadGatewayContextSubtitle').innerText = modeSelection === 'manual' ? "Manual Editor" : "Record Mode";
+
+      // If audio is already loaded and timed, skip the upload gateway entirely
+      if (activeAudioFileBlob && loadedAudioRuntimeDurationSec > 0) {
+        screenModeSelect.classList.add('screen-hidden-left');
+        if (modeSelection === 'manual') {
+          screenManualWorkspace.classList.remove('screen-hidden-right');
+          rebuildEditorTimelineGridMatrix();
+        } else {
+          screenAutomaticWorkspace.classList.remove('screen-hidden-right');
+          toggleAutomaticWorkspaceReviewState(false);
+        }
+        return;
+      }
+
+      // Audio blob may still be loading from IDB (async). If the current draft
+      // has a recorded audioName, wait up to 3s for it to arrive before
+      // deciding whether to show the upload gateway.
+      const currentDraft = loadAllDrafts()[getCurrentDraftId()];
+      if (currentDraft && currentDraft.audioName && !activeAudioFileBlob) {
+        const waitStart = performance.now();
+        pendingGatewayPoll = setInterval(() => {
+          if (activeAudioFileBlob && loadedAudioRuntimeDurationSec > 0) {
+            cancelPendingGatewayPoll();
+            screenModeSelect.classList.add('screen-hidden-left');
+            if (modeSelection === 'manual') {
+              screenManualWorkspace.classList.remove('screen-hidden-right');
+              rebuildEditorTimelineGridMatrix();
+            } else {
+              screenAutomaticWorkspace.classList.remove('screen-hidden-right');
+              toggleAutomaticWorkspaceReviewState(false);
+            }
+          } else if (performance.now() - waitStart > 3000) {
+            // IDB didn't deliver in time — fall through to upload gateway
+            cancelPendingGatewayPoll();
+            screenModeSelect.classList.add('screen-hidden-left');
+            screenUploadGateway.classList.remove('screen-hidden-right');
+            screenUploadGateway.classList.remove('screen-hidden-left');
+          }
+        }, 50);
+        return;
+      }
+
+      screenModeSelect.classList.add('screen-hidden-left');
+      screenUploadGateway.classList.remove('screen-hidden-right');
+      screenUploadGateway.classList.remove('screen-hidden-left');
+    }
+
+    document.querySelectorAll('.btnAbandonWorkspaceAction').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        // Auto-save instead of discarding — closing the canvas should never
+        // lose notes. The draft is updated in place under its current id.
+        resetEditorSessionState();
+        toggleAutomaticWorkspaceReviewState(false);
+        await saveIfHasContent();
+        screenManualWorkspace.classList.add('screen-hidden-right');
+        screenAutomaticWorkspace.classList.add('screen-hidden-right');
+        screenModeSelect.classList.remove('screen-hidden-left');
+      });
+    });
+
+    function haltAllRunningAudioThreads() {
+      nativeAudioDOMObject.pause();
+      cancelPendingGatewayPoll();
+      cancelActiveCountdown();
+      isCurrentlyRecordingAutoEngine = false;
+      clearLiveHeldNoteState();
+      document.getElementById('btnToggleManualPlayback').classList.remove('active-play-toggle');
+    }
+
+    const nativeAudioFileInput = document.getElementById('nativeAudioFileInput');
+    nativeAudioFileInput.addEventListener('change', (event) => {
+      const selectedFilePayload = event.target.files[0];
+      if(!selectedFilePayload) return;
+
+      const MAX_AUDIO_SIZE_MB = 20;
+      if (selectedFilePayload.size > MAX_AUDIO_SIZE_MB * 1024 * 1024) {
+        alert(`Song file is too large (${(selectedFilePayload.size / 1024 / 1024).toFixed(1)} MB).\n\nMaximum allowed size is ${MAX_AUDIO_SIZE_MB} MB.`);
+        event.target.value = '';
+        return;
+      }
+
+      resetEditorSessionState();
+      const loadToken = ++audioLoadToken;
+      activeAudioFileBlob = selectedFilePayload;
+      // Ensure we have a draftId so audio is saved under a stable per-draft key
+      if (!getCurrentDraftId()) setCurrentDraftId(generateDraftId());
+      saveAudioToIndexedDB(selectedFilePayload, getCurrentDraftId())
+        .catch(err => console.warn('IndexedDB audio cache save failed:', err));
+
+      document.querySelectorAll('.manual-track-lbl, .auto-track-lbl').forEach(el => el.innerText = selectedFilePayload.name);
+      
+      const allocatedObjectStreamURL = URL.createObjectURL(selectedFilePayload);
+      nativeAudioDOMObject.onloadedmetadata = () => {
+        if (loadToken !== audioLoadToken) return;
+        loadedAudioRuntimeDurationSec = nativeAudioDOMObject.duration;
+        chartManifestMapArray = []; 
+        resetEditorSessionState();
+
+        screenUploadGateway.classList.add('screen-hidden-left');
+        
+        if (chosenOperationMode === 'manual') {
+          screenManualWorkspace.classList.remove('screen-hidden-right');
+          rebuildEditorTimelineGridMatrix();
+        } else {
+          screenAutomaticWorkspace.classList.remove('screen-hidden-right');
+          toggleAutomaticWorkspaceReviewState(false); 
+        }
+      };
+      setNativeAudioSource(allocatedObjectStreamURL);
+      nativeAudioDOMObject.load();
+    });
+
+
+    // ==========================================================================
+    // MANUAL EDITING SUBSYSTEM MANAGEMENT
+    // ==========================================================================
+    let activeManualToolState = 'tap';
+    // Slider positions map to fixed snap values — no arbitrary in-between steps.
+    const SNAP_RESOLUTION_STEPS_MS = [100, 200, 300, 400, 500, 600, 800, 1000];
+    let selectedSnapResolutionMs = SNAP_RESOLUTION_STEPS_MS[1];
+    // Undo stack for manual mode — each entry is a deep copy of chartManifestMapArray
+    const manualUndoStack = [];
+    const UNDO_MAX_DEPTH = 50;
+    function pushUndoSnapshot() {
+      manualUndoStack.push(chartManifestMapArray.map(n => [...n]));
+      if (manualUndoStack.length > UNDO_MAX_DEPTH) manualUndoStack.shift();
+    }
+    function undoLastManualAction() {
+      if (manualUndoStack.length === 0) return;
+      movePendingNote = null;
+      chartManifestMapArray = manualUndoStack.pop();
+      renderActiveChartDataNotesToManualView();
+    }
+    // Loading a different project/audio must not let Ctrl+Z resurrect notes
+    // from the previous chart.
+    function clearManualUndoStack() {
+      manualUndoStack.length = 0;
+      movePendingNote = null;
+    }
+    // Move tool state — note picked up, waiting to be placed
+    let movePendingNote = null;
+    const gridScrollViewport = document.getElementById('gridScrollViewport');
+    const gridRowsContainer = document.getElementById('gridRowsContainer');
+    const snapResolutionSlider = document.getElementById('snapResolutionSlider');
+    const snapResolutionValueDisplay = document.getElementById('snapResolutionValueDisplay');
+    
+const VERIFY_GAMEPLAY_URL = 'gameplay.html';
+function verifyChartStorageKey() { return RhythmShared.getStorageKey('rhythmMinus_verifyChart'); }
+function verifyAudioDataStorageKey() { return RhythmShared.getStorageKey('rhythmMinus_verifyAudioDataUrl'); }
+function verifyAudioNameStorageKey() { return RhythmShared.getStorageKey('rhythmMinus_verifyAudioName'); }
+function verifyAudioTypeStorageKey() { return RhythmShared.getStorageKey('rhythmMinus_verifyAudioType'); }
+function verifyDraftIdStorageKey() { return RhythmShared.getStorageKey('rhythmMinus_verifyDraftId'); }
+function draftsStorageKey() { return RhythmShared.getStorageKey('rhythmMinus_chartDrafts'); }
+function activeDraftIdStorageKey() { return RhythmShared.getStorageKey('rhythmMinus_activeDraftId'); }
+
+function getSortedChartManifest() {
+  return [...chartManifestMapArray].sort((a, b) => a[1] - b[1]);
+}
+
+// ---- DRAFT SYSTEM ----
+
+function generateDraftId() {
+  return 'draft_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+}
+
+// Used only as a local duplicate/verification guard. It is not a security
+// token — the worker keeps its own SHA-256 fingerprint of anything it
+// actually publishes.
+function chartContentSignature(chart) {
+  return RhythmShared.chartContentSignature(chart);
+}
+
+function currentAudioVerificationInfo() {
+  if (!activeAudioFileBlob) return null;
+  return {
+    name: activeAudioFileBlob.name || null,
+    type: activeAudioFileBlob.type || null,
+    size: Number.isFinite(activeAudioFileBlob.size) ? activeAudioFileBlob.size : null
+  };
+}
+
+function draftVerificationState(draft, chart = getSortedChartManifest()) {
+  return RhythmShared.draftVerificationState(draft, chart, currentAudioVerificationInfo());
+}
+
+function currentDraftIsVerified() {
+  const draftId = getCurrentDraftId();
+  const draft = draftId ? loadAllDrafts()[draftId] : null;
+  return draftVerificationState(draft, getSortedChartManifest()).verifiedNotUploaded;
+}
+
+function verificationStatusLabel(draft, chart = null, audioInfo = undefined) {
+  const state = RhythmShared.draftVerificationState(
+    draft,
+    chart || (Array.isArray(draft?.chart) ? draft.chart : getSortedChartManifest()),
+    audioInfo === undefined ? currentAudioVerificationInfo() : audioInfo
+  );
+  if (state.published) return '✓ Published';
+  if (state.verifiedNotUploaded) {
+    const when = state.verifiedAt ? new Date(state.verifiedAt).toLocaleDateString() : '';
+    return '✓ Verified — not uploaded' + (when ? ' · ' + when : '');
+  }
+  if (state.changedSinceVerification) return 'Changed since verification';
+  return 'Not verified';
+}
+
+function loadAllDrafts() {
+  try {
+    const raw = localStorage.getItem(draftsStorageKey());
+    return raw ? JSON.parse(raw) : {};
+  } catch { return {}; }
+}
+
+function saveDraftToDisk(draftId, draftData) {
+  const drafts = loadAllDrafts();
+  drafts[draftId] = draftData;
+  localStorage.setItem(draftsStorageKey(), JSON.stringify(drafts));
+}
+
+function getCurrentDraftId() {
+  return localStorage.getItem(activeDraftIdStorageKey()) || null;
+}
+
+function setCurrentDraftId(id) {
+  localStorage.setItem(activeDraftIdStorageKey(), id);
+}
+
+async function saveCurrentChartAsDraft(titleOverride) {
+  const draftId = getCurrentDraftId() || generateDraftId();
+  setCurrentDraftId(draftId);
+
+  // Preserve the existing title unless an explicit override is given.
+  // (Previously every re-save reset the title to "Untitled Draft <date>",
+  // which made named projects vanish into new-looking untitled entries.)
+  const existing = loadAllDrafts()[draftId];
+
+  // Start the IDB write now, but don't block the localStorage draft save on it.
+  // The caller awaits this function before leaving for gameplay verification.
+  const audioSave = activeAudioFileBlob
+    ? saveAudioToIndexedDB(activeAudioFileBlob, draftId)
+    : Promise.resolve();
+
+  const chart = getSortedChartManifest();
+  const draft = {
+    id: draftId,
+    title: titleOverride || (existing ? existing.title : ('Untitled Draft ' + new Date().toLocaleString())),
+    chart: chart,
+    audioName: activeAudioFileBlob ? activeAudioFileBlob.name : (existing ? existing.audioName : null),
+    audioType: activeAudioFileBlob ? activeAudioFileBlob.type : (existing ? existing.audioType : null),
+    audioSize: activeAudioFileBlob ? activeAudioFileBlob.size : (existing ? existing.audioSize : null),
+    audioDataUrl: null,
+    savedAt: new Date().toISOString(),
+    publishedAt: existing ? existing.publishedAt : null,
+    publishedChartSignature: existing ? existing.publishedChartSignature : null,
+    // Keep the historical verified snapshot. The live verification helpers
+    // compare it against the current chart, so saving edits makes the draft
+    // unverified without erasing the ability to become verified again if the
+    // chart is changed back.
+    verifiedAt: existing ? existing.verifiedAt : null,
+    verifiedChartSignature: existing ? existing.verifiedChartSignature : null,
+    verifiedAudioName: existing ? existing.verifiedAudioName : null,
+    verifiedAudioType: existing ? existing.verifiedAudioType : null,
+    verifiedAudioSize: existing ? existing.verifiedAudioSize : null
+  };
+
+  saveDraftToDisk(draftId, draft);
+  try { await audioSave; } catch (e) { console.warn('Audio cache save failed:', e); }
+  return draftId;
+}
+
+// Small transient toast — used by the Save button and auto-save paths so the
+// user can tell the save actually happened.
+let editorToastTimer = null;
+function showEditorToast(message) {
+  let toast = document.getElementById('editorSaveToast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'editorSaveToast';
+    toast.style.cssText = 'position:fixed; bottom:24px; left:50%; transform:translate(-50%, 20px); z-index:9999; background:rgba(var(--panel-rgb-b),0.97); border:1px solid rgba(var(--neon-green-rgb,57,255,20),0.4); color:#fff; padding:10px 22px; border-radius:12px; font-size:12px; font-weight:700; letter-spacing:1px; box-shadow:0 8px 30px rgba(0,0,0,0.5); opacity:0; transition:opacity 0.2s, transform 0.2s; pointer-events:none;';
+    document.body.appendChild(toast);
+  }
+  toast.textContent = message;
+  requestAnimationFrame(() => { toast.style.opacity = '1'; toast.style.transform = 'translate(-50%, 0)'; });
+  clearTimeout(editorToastTimer);
+  editorToastTimer = setTimeout(() => { toast.style.opacity = '0'; toast.style.transform = 'translate(-50%, 20px)'; }, 1800);
+}
+
+// Save-if-there-is-something helper for the Save button + exit paths. Notes in
+// memory are the main thing that can be lost (audio is already in IndexedDB
+// from the moment the file was selected). A loaded song with no notes yet is
+// still worth saving; a completely empty editor is not.
+async function saveIfHasContent() {
+  if (chartManifestMapArray.length === 0 && !activeAudioFileBlob) {
+    showEditorToast('Nothing to save yet — add a song or some notes');
+    return false;
+  }
+  await saveCurrentChartAsDraft();
+  showEditorToast('✓ Draft saved');
+  return true;
+}
+
+function markDraftAsPublished(draftId, chart = null) {
+  const drafts = loadAllDrafts();
+  if (drafts[draftId]) {
+    drafts[draftId].publishedAt = new Date().toISOString();
+    drafts[draftId].publishedChartSignature = chartContentSignature(chart || getSortedChartManifest());
+    localStorage.setItem(draftsStorageKey(), JSON.stringify(drafts));
+  }
+}
+
+    // Chart difficulty calculation is now in shared.js as
+    // RhythmShared.calculateChartDifficulty (unified across all pages — same formula).
+
+function renderDraftListUI() {
+  let panel = document.getElementById('draftListPanel');
+  if (!panel) {
+    panel = document.createElement('div');
+    panel.id = 'draftListPanel';
+    panel.style = `
+      position: fixed; bottom: 20px; right: 20px; width: 320px;
+      background: rgba(var(--panel-rgb-b), 0.97); border: 1px solid rgba(var(--neon-cyan-rgb),0.2);
+      border-radius: 20px; padding: 20px; z-index: 200; max-height: 420px;
+      overflow-y: auto; box-shadow: 0 0 30px rgba(0,0,0,0.7);
+    `;
+    document.body.appendChild(panel);
+  }
+
+  const drafts = loadAllDrafts();
+  const draftList = Object.values(drafts).sort((a, b) => new Date(b.savedAt) - new Date(a.savedAt));
+
+  // Same rule as the projects grid: never put localStorage titles/ids into a
+  // template literal or inline onclick. Build nodes and bind listeners instead.
+  panel.innerHTML = '';
+  const header = document.createElement('div');
+  header.setAttribute('style', 'display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;');
+  const heading = document.createElement('span');
+  heading.setAttribute('style', 'font-size:11px; font-weight:700; letter-spacing:2px; text-transform:uppercase; color:var(--neon-cyan);');
+  heading.textContent = 'Saved Drafts';
+  header.appendChild(heading);
+  header.appendChild(editorActionButton('✕', '',
+    'background:none; border:none; color:var(--text-muted); cursor:pointer; font-size:16px;',
+    () => panel.remove()));
+  panel.appendChild(header);
+
+  if (draftList.length === 0) {
+    const empty = document.createElement('p');
+    empty.setAttribute('style', 'font-size:11px; color:var(--text-muted);');
+    empty.textContent = 'No drafts saved yet.';
+    panel.appendChild(empty);
+  }
+
+  for (const d of draftList) {
+    const card = document.createElement('div');
+    card.setAttribute('style', 'background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius:12px; padding:12px; margin-bottom:10px;');
+
+    const titleEl = document.createElement('div');
+    titleEl.setAttribute('style', 'font-size:13px; font-weight:700; margin-bottom:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;');
+    titleEl.textContent = d.title || 'Untitled Draft';
+    card.appendChild(titleEl);
+
+    const savedEl = document.createElement('div');
+    savedEl.setAttribute('style', 'font-size:10px; color:var(--text-muted); margin-bottom:2px;');
+    savedEl.textContent = 'Saved: ' + new Date(d.savedAt).toLocaleString();
+    card.appendChild(savedEl);
+
+    const publishedEl = document.createElement('div');
+    const draftState = RhythmShared.draftVerificationState(d, d.chart, null);
+    if (draftState.published) {
+      publishedEl.setAttribute('style', 'font-size:10px; color:var(--neon-green);');
+    } else if (draftState.verifiedNotUploaded) {
+      publishedEl.setAttribute('style', 'font-size:10px; color:var(--neon-cyan);');
+    } else {
+      publishedEl.setAttribute('style', 'font-size:10px; color:var(--neon-amber);');
+    }
+    publishedEl.textContent = verificationStatusLabel(d, d.chart, null);
+    card.appendChild(publishedEl);
+
+    const notesEl = document.createElement('div');
+    notesEl.setAttribute('style', 'font-size:10px; color:var(--text-muted); margin-bottom:8px;');
+    const noteCount = Array.isArray(d.chart) ? d.chart.length : 0;
+    notesEl.innerHTML = noteCount + ' notes &nbsp;|&nbsp; ' +
+      RhythmShared.difficultyBadge(safeDraftDifficulty(d.chart));
+    card.appendChild(notesEl);
+
+    const actions = document.createElement('div');
+    actions.setAttribute('style', 'display:flex; gap:8px;');
+    actions.appendChild(editorActionButton('Load', '',
+      'flex:1; background:rgba(var(--neon-cyan-rgb),0.1); border:1px solid rgba(var(--neon-cyan-rgb),0.3); color:var(--neon-cyan); border-radius:8px; padding:6px; font-size:10px; font-weight:700; letter-spacing:1px; text-transform:uppercase; cursor:pointer;',
+      () => loadDraftIntoEditor(d.id)));
+    actions.appendChild(editorActionButton('✕', '',
+      'background:rgba(255,0,119,0.1); border:1px solid rgba(255,0,119,0.2); color:var(--neon-magenta); border-radius:8px; padding:6px 10px; font-size:10px; font-weight:700; cursor:pointer;',
+      () => deleteDraft(d.id)));
+    card.appendChild(actions);
+    panel.appendChild(card);
+  }
+
+  panel.appendChild(editorActionButton('Save Current as Draft', '',
+    'width:100%; background:linear-gradient(90deg,var(--neon-magenta),var(--neon-purple)); border:none; color:#fff; border-radius:10px; padding:10px; font-size:11px; font-weight:700; letter-spacing:2px; text-transform:uppercase; cursor:pointer; margin-top:4px;',
+    async () => {
+      await saveCurrentChartAsDraft();
+      showEditorToast('✓ Draft saved');
+      renderDraftListUI();
+    }));
+  const hint = document.createElement('p');
+  hint.setAttribute('style', 'font-size:9px; color:var(--text-muted); margin:4px 0 0; text-align:center;');
+  hint.textContent = 'Saves to the current project — rename projects from the Projects screen.';
+  panel.appendChild(hint);
+}
+
+async function loadDraftIntoEditor(draftId) {
+  const drafts = loadAllDrafts();
+  const draft = drafts[draftId];
+  if (!draft) return;
+
+  resetEditorSessionState();
+  activeAudioFileBlob = null;
+  loadedAudioRuntimeDurationSec = 0;
+  clearNativeAudioSource();
+  document.querySelectorAll('.manual-track-lbl, .auto-track-lbl').forEach(el => el.innerText = 'No Audio Loaded');
+
+  chartManifestMapArray = draft.chart || [];
+  setCurrentDraftId(draftId);
+  const noteFrontierMs = chartManifestMapArray.reduce(
+    (max, n) => Math.max(max, (Number(n[1]) || 0) + (Number(n[2]) || 0)), 0);
+  maxRecordedElapsedMs = noteFrontierMs;
+  pausedAtMs = noteFrontierMs;
+  systemPausedReviewOffsetMs = noteFrontierMs;
+
+  const loadToken = ++audioLoadToken;
+
+  // Restore audio from this account's IndexedDB slot. The shared helper only
+  // falls back to this account's verification slot, never another account's.
+  function restoreAudioFromIDB() {
+    return RhythmShared.loadAudioBlob(draftId);
+  }
+
+  try {
+    const blob = await restoreAudioFromIDB();
+    if (loadToken !== audioLoadToken) return;
+    if (blob) {
+      const fileName = draft.audioName || blob.name || 'track.mp3';
+      const fileType = draft.audioType || blob.type || 'audio/mpeg';
+      const file = new File([blob], fileName, { type: fileType });
+      activeAudioFileBlob = file;
+      document.querySelectorAll('.manual-track-lbl, .auto-track-lbl').forEach(el => el.innerText = file.name);
+      const url = URL.createObjectURL(file);
+      nativeAudioDOMObject.onloadedmetadata = () => {
+        if (loadToken !== audioLoadToken) return;
+        loadedAudioRuntimeDurationSec = nativeAudioDOMObject.duration;
+        if (chosenOperationMode === 'manual') rebuildEditorTimelineGridMatrix();
+      };
+      setNativeAudioSource(url);
+      nativeAudioDOMObject.load();
+      await saveAudioToIndexedDB(file, draftId);
+    }
+  } catch (err) {
+    console.warn('Could not restore audio from IndexedDB:', err);
+  }
+
+  document.getElementById('draftListPanel')?.remove();
+  alert(`Draft "${draft.title}" loaded.`);
+}
+
+function deleteDraft(draftId) {
+  if (!confirm('Delete this draft permanently?')) return;
+  const drafts = loadAllDrafts();
+  delete drafts[draftId];
+  localStorage.setItem(draftsStorageKey(), JSON.stringify(drafts));
+  if (getCurrentDraftId() === draftId) localStorage.removeItem(activeDraftIdStorageKey());
+  renderDraftListUI();
+}
+
+// Converts a Blob/File to a base64 data URL so it can be persisted to
+// localStorage and handed off to the gameplay verification stage.
+function blobToDataURL(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function prepareChartVerificationHandoff() {
+  if (!activeAudioFileBlob) {
+    alert("No audio loaded \u2014 load a song before testing your chart.");
+    return null;
+  }
+
+  if (chartManifestMapArray.length === 0) {
+    alert("Your chart has no notes. Add at least one note before testing.");
+    return null;
+  }
+
+  const sortedManifestMap = getSortedChartManifest();
+  const existingDraftId = getCurrentDraftId();
+  const existingDraft = existingDraftId ? loadAllDrafts()[existingDraftId] : null;
+  if (existingDraft && existingDraft.publishedAt &&
+      existingDraft.publishedChartSignature === chartContentSignature(sortedManifestMap)) {
+    alert('This chart has already been published. Save a new draft or change the notes before publishing again.');
+    return null;
+  }
+
+  // Auto-save as draft before leaving. This preserves any verified snapshot
+  // the chart still matches, so going back after a failed upload keeps the
+  // "verified but not uploaded" state.
+  await saveCurrentChartAsDraft();
+
+  localStorage.setItem(verifyChartStorageKey(), JSON.stringify(sortedManifestMap));
+
+  // Store current draft ID so gameplay.html can mark it verified/published.
+  const draftId = getCurrentDraftId();
+  if (draftId) localStorage.setItem(verifyDraftIdStorageKey(), draftId);
+
+  // Audio is already in IndexedDB (saved there every time a file is loaded).
+  // gameplay.html reads it from there. We skip the old localStorage dataURL
+  // approach entirely — it silently fails for any file over ~4-5 MB and
+  // was the reason the redirect never fired.
+  localStorage.removeItem(verifyAudioDataStorageKey());
+
+  // Make absolutely sure the shared slot gameplay.html reads matches this
+  // project, even if the chart was opened from a per-draft IDB key.
+  if (activeAudioFileBlob) {
+    try { await saveAudioToIndexedDB(activeAudioFileBlob, draftId); }
+    catch (e) { console.warn('Could not sync verification audio:', e); }
+  }
+
+  return { draftId, chart: sortedManifestMap };
+}
+
+async function sendChartToVerification(skipPlaytest = false) {
+  if (chartManifestMapArray.length < 10) {
+    alert(`Your chart only has ${chartManifestMapArray.length} note${chartManifestMapArray.length === 1 ? '' : 's'}. You need at least 10 to test it.`);
+    return;
+  }
+
+  if (!skipPlaytest) {
+    const confirmed = confirm(
+      `Test this chart in gameplay?\n\n` +
+      `${chartManifestMapArray.length} notes \u00b7 Difficulty: Level ${RhythmShared.calculateChartDifficulty(chartManifestMapArray)}`
+    );
+    if (!confirmed) return;
+  }
+
+  const handoff = await prepareChartVerificationHandoff();
+  if (!handoff) return;
+
+  RhythmShared.transitionTo(
+    `${VERIFY_GAMEPLAY_URL}?verify=true` + (skipPlaytest ? '&preverified=true' : '')
+  );
+}
+
+    document.querySelectorAll('.tool-select-row').forEach(row => {
+      row.addEventListener('click', () => {
+        activeManualToolState = row.getAttribute('data-tool');
+        movePendingNote = null; // cancel any in-progress move when switching tools
+        document.querySelectorAll('.tool-select-row').forEach(r => r.classList.remove('active-tool'));
+        row.classList.add('active-tool');
+        // Off-grid notes change whether they accept clicks in delete/move mode.
+        if (chosenOperationMode === 'manual') renderActiveChartDataNotesToManualView();
+      });
+    });
+
+    snapResolutionSlider.addEventListener('input', (e) => {
+      const stepIndex = Math.max(0, Math.min(
+        SNAP_RESOLUTION_STEPS_MS.length - 1,
+        parseInt(e.target.value, 10) || 0
+      ));
+      selectedSnapResolutionMs = SNAP_RESOLUTION_STEPS_MS[stepIndex];
+      snapResolutionValueDisplay.innerText = `${selectedSnapResolutionMs} ms`;
+      if(loadedAudioRuntimeDurationSec > 0) rebuildEditorTimelineGridMatrix();
+    });
+
+    // Hold-note geometry constants. ROW_HEIGHT must match the
+    // .timeline-row-lane-block { height: ... } value in CSS.
+    const MANUAL_GRID_ROW_HEIGHT_PX = 64; // must match the .timeline-row-lane-block CSS height — square cells (was 44, bumped to 64 to match lane width for square cells)
+    const DEFAULT_HOLD_NOTE_DURATION_MS = 200;
+    const MIN_HOLD_NOTE_DURATION_MS = 100;
+    const laneIndexLookupMap = { l1: 0, l2: 1, l3: 2, l4: 3 };
+
+    // Returns the longest a hold note starting at startMs in laneStr can be
+    // without its tail overlapping another note in that lane (or running
+    // past the end of the track). excludeNoteRef lets a note being resized
+    // ignore itself.
+    function getMaxAllowedHoldDurationMs(laneStr, startMs, excludeNoteRef) {
+      let maxAllowedMs = loadedAudioRuntimeDurationSec > 0
+        ? (loadedAudioRuntimeDurationSec * 1000) - startMs
+        : Infinity;
+
+      chartManifestMapArray.forEach(otherNote => {
+        if(otherNote === excludeNoteRef) return;
+        if(otherNote[0] !== laneStr) return;
+        if(otherNote[1] > startMs) {
+          const gapToNextNoteMs = otherNote[1] - startMs;
+          if(gapToNextNoteMs < maxAllowedMs) maxAllowedMs = gapToNextNoteMs;
+        }
+      });
+
+      return Math.max(maxAllowedMs, 0);
+    }
+
+    function rebuildEditorTimelineGridMatrix() {
+      gridRowsContainer.innerHTML = '';
+      const stepLimit = Math.ceil((loadedAudioRuntimeDurationSec * 1000) / selectedSnapResolutionMs);
+      
+      for(let stepIdx = 0; stepIdx <= stepLimit; stepIdx++) {
+        const calculatedRowMsTimestamp = stepIdx * selectedSnapResolutionMs;
+        const rowNodeContainer = document.createElement('div');
+        rowNodeContainer.classList.add('timeline-row-lane-block');
+        rowNodeContainer.setAttribute('data-timestamp', calculatedRowMsTimestamp);
+        
+        if(stepIdx % 4 === 0) {
+          rowNodeContainer.classList.add('measure-boundary');
+          rowNodeContainer.setAttribute('data-timestamp-lbl', formatTimestampStringToClockDisplay(calculatedRowMsTimestamp));
+        }
+
+        for(let laneNum = 1; laneNum <= 4; laneNum++) {
+          const laneCellUnit = document.createElement('div');
+          laneCellUnit.classList.add('editor-lane-cell');
+          laneCellUnit.setAttribute('data-lane-id', `l${laneNum}`);
+          laneCellUnit.addEventListener('click', () => { handleManualLaneInteractionInput(`l${laneNum}`, calculatedRowMsTimestamp); });
+          rowNodeContainer.appendChild(laneCellUnit);
+        }
+        gridRowsContainer.appendChild(rowNodeContainer);
+      }
+      renderActiveChartDataNotesToManualView();
+    }
+
+    function handleManualLaneInteractionInput(laneStr, timestampInt) {
+      const index = chartManifestMapArray.findIndex(n => n[0] === laneStr && n[1] === timestampInt);
+
+      if (activeManualToolState === 'move') {
+        if (movePendingNote) {
+          // Phase 2: place the picked-up note at the clicked cell
+          // Don't place on top of a different existing note (allow same cell to cancel)
+          const occupiedByOther = chartManifestMapArray.findIndex(
+            n => n[0] === laneStr && n[1] === timestampInt && n !== movePendingNote
+          );
+          if (occupiedByOther !== -1) return; // cell taken — do nothing
+          pushUndoSnapshot();
+          movePendingNote[0] = laneStr;
+          movePendingNote[1] = timestampInt;
+          // Re-clamp hold duration in case we moved into a lane with less room
+          if (movePendingNote[2]) {
+            const maxAllowed = getMaxAllowedHoldDurationMs(laneStr, timestampInt, movePendingNote);
+            if (movePendingNote[2] > maxAllowed) movePendingNote[2] = Math.max(maxAllowed, MIN_HOLD_NOTE_DURATION_MS);
+          }
+          movePendingNote = null;
+          renderActiveChartDataNotesToManualView();
+        } else {
+          // Phase 1: pick up the note at this cell
+          if (index !== -1) {
+            movePendingNote = chartManifestMapArray[index];
+            renderActiveChartDataNotesToManualView(); // highlight picked note
+          }
+        }
+        return;
+      }
+
+      if (activeManualToolState === 'delete') {
+        if(index !== -1) {
+          pushUndoSnapshot();
+          chartManifestMapArray.splice(index, 1);
+        }
+      } else if (activeManualToolState === 'tap') {
+        pushUndoSnapshot();
+        if(index !== -1) chartManifestMapArray.splice(index, 1);
+        chartManifestMapArray.push([laneStr, timestampInt]);
+      } else if (activeManualToolState === 'hold') {
+        pushUndoSnapshot();
+        if(index !== -1) chartManifestMapArray.splice(index, 1);
+        const maxAllowedDuration = getMaxAllowedHoldDurationMs(laneStr, timestampInt, null);
+        chartManifestMapArray.push([laneStr, timestampInt, Math.min(DEFAULT_HOLD_NOTE_DURATION_MS, maxAllowedDuration)]);
+      }
+      renderActiveChartDataNotesToManualView();
+    }
+
+    // Notes recorded in automatic mode land on the exact hit time, so most of
+    // them miss the manual snap rows. Keep them visible at their real time,
+    // but mark them as off-grid so they are never rounded onto a fake row.
+    function isOnManualSnapGrid(timestampMs) {
+      const step = Number(timestampMs) / selectedSnapResolutionMs;
+      return Number.isFinite(step) && Math.abs(step - Math.round(step)) < 1e-6;
+    }
+
+    function attachOffGridNoteInteractions(node, noteData) {
+      node.addEventListener('mousedown', (e) => {
+        if (activeManualToolState === 'delete') {
+          e.preventDefault();
+          e.stopPropagation();
+          pushUndoSnapshot();
+          const idx = chartManifestMapArray.indexOf(noteData);
+          if(idx !== -1) chartManifestMapArray.splice(idx, 1);
+          renderActiveChartDataNotesToManualView();
+        } else if (activeManualToolState === 'move' && !movePendingNote) {
+          e.preventDefault();
+          e.stopPropagation();
+          movePendingNote = noteData;
+          renderActiveChartDataNotesToManualView();
+        }
+      });
+    }
+
+    function renderActiveChartDataNotesToManualView() {
+      if(chosenOperationMode !== 'manual') return;
+      document.querySelectorAll('#gridRowsContainer .rendered-note-node, #gridRowsContainer .rendered-hold-note-overlay').forEach(n => n.remove());
+
+      const pxPerMs = MANUAL_GRID_ROW_HEIGHT_PX / selectedSnapResolutionMs;
+      const laneWidthPx = (gridRowsContainer.clientWidth || 256) / 4;
+
+      chartManifestMapArray.forEach(noteData => {
+        const onGrid = isOnManualSnapGrid(noteData[1]);
+        if(noteData[2]) {
+          // --- HOLD NOTE: render as a resizable overlay spanning multiple rows ---
+          const laneIndex = laneIndexLookupMap[noteData[0]];
+          if(laneIndex === undefined) return;
+
+          const topPx = (noteData[1] / selectedSnapResolutionMs) * MANUAL_GRID_ROW_HEIGHT_PX;
+          const heightPx = noteData[2] * pxPerMs;
+
+          // Hold note: circle head (lane-colored) + thin tail (lane-colored, semi-transparent).
+          // No 'HOLD' text label — the visual is self-explanatory.
+          const laneId = noteData[0];
+          const overlayNode = document.createElement('div');
+          overlayNode.classList.add('rendered-hold-note-overlay');
+          if (!onGrid) {
+            overlayNode.classList.add('off-grid-note');
+            overlayNode.setAttribute('data-off-grid', 'true');
+          }
+          overlayNode.style.left = `calc(${laneIndex * 25}% + 8px)`;
+          overlayNode.style.width = `calc(25% - 16px)`;
+          overlayNode.style.top = `${topPx + 4}px`;
+          overlayNode.style.height = `${Math.max(heightPx - 8, 4)}px`;
+          // Tail: lane-colored gradient, semi-transparent.
+          const tailColors = {
+            'l1': 'linear-gradient(180deg, rgba(255,0,119,0.55), rgba(255,0,119,0.25))',
+            'l2': 'linear-gradient(180deg, rgba(161,0,255,0.55), rgba(161,0,255,0.25))',
+            'l3': 'linear-gradient(180deg, rgba(var(--neon-cyan-rgb),0.55), rgba(var(--neon-cyan-rgb),0.25))',
+            'l4': 'linear-gradient(180deg, rgba(57,255,20,0.55), rgba(57,255,20,0.25))'
+          };
+          const tailBorders = {
+            'l1': 'rgba(255,0,119,0.4)', 'l2': 'rgba(161,0,255,0.4)',
+            'l3': 'rgba(var(--neon-cyan-rgb),0.4)', 'l4': 'rgba(57,255,20,0.4)'
+          };
+          overlayNode.style.background = tailColors[laneId] || tailColors['l1'];
+          overlayNode.style.borderLeft = '2px solid ' + (tailBorders[laneId] || tailBorders['l1']);
+          overlayNode.style.borderRight = '2px solid ' + (tailBorders[laneId] || tailBorders['l1']);
+          overlayNode.setAttribute('data-lane', laneId);
+
+          // Circle head at the top of the tail (lane-colored, matches tap notes).
+          const headNode = document.createElement('div');
+          headNode.classList.add('rendered-note-node', 'note-type-hold');
+          if (!onGrid) headNode.classList.add('off-grid-note');
+          headNode.setAttribute('data-lane', laneId);
+          const headSize = 48; // matches the tap note size cap
+          headNode.style.width = headSize + 'px';
+          headNode.style.height = headSize + 'px';
+          headNode.style.left = '50%';
+          headNode.style.top = '0';
+          headNode.style.transform = 'translate(-50%, -50%)';
+          headNode.style.position = 'absolute';
+          overlayNode.appendChild(headNode);
+
+          const resizeHandleNode = document.createElement('div');
+          resizeHandleNode.classList.add('hold-note-resize-handle-grip');
+          overlayNode.appendChild(resizeHandleNode);
+
+          // Highlight if this is the note currently picked up by the move tool
+          if (noteData === movePendingNote) {
+            overlayNode.style.outline = '2px solid #fff';
+            overlayNode.style.opacity = '0.6';
+          }
+
+          // Drag the handle at the bottom edge to lengthen/shorten the tail.
+          // The new duration is written directly back into the chart data
+          // array (noteData is a live reference), so it's saved internally.
+          resizeHandleNode.addEventListener('mousedown', (e) => {
+            pushUndoSnapshot();
+            beginHoldNoteResizeDrag(e, noteData);
+          });
+
+          // While the "Delete Note" tool is active, clicking anywhere on the
+          // body of a hold note (but not its resize handle) removes it.
+          overlayNode.addEventListener('mousedown', (e) => {
+            if(e.target === resizeHandleNode) return;
+            if(activeManualToolState === 'delete') {
+              e.preventDefault();
+              e.stopPropagation();
+              pushUndoSnapshot();
+              const idx = chartManifestMapArray.indexOf(noteData);
+              if(idx !== -1) chartManifestMapArray.splice(idx, 1);
+              renderActiveChartDataNotesToManualView();
+            } else if (activeManualToolState === 'move' && !movePendingNote) {
+              e.preventDefault();
+              e.stopPropagation();
+              movePendingNote = noteData;
+              renderActiveChartDataNotesToManualView();
+            }
+          });
+
+          gridRowsContainer.appendChild(overlayNode);
+        } else {
+          // --- TAP NOTE ---
+          const noteVisualNode = document.createElement('div');
+          noteVisualNode.classList.add('rendered-note-node', 'note-type-tap');
+          noteVisualNode.setAttribute('data-lane', noteData[0]);
+
+          if (onGrid) {
+            // On-grid notes still live inside their exact snap cell.
+            const targetRow = document.querySelector(`.timeline-row-lane-block[data-timestamp="${noteData[1]}"]`);
+            if(!targetRow) return;
+            const targetCell = targetRow.querySelector(`.editor-lane-cell[data-lane-id="${noteData[0]}"]`);
+            if(!targetCell) return;
+
+            const cellWidth = targetCell.clientWidth || 110;
+            // Size to fill ~75% of the lane width, capped at 48px so notes
+            // don't overwhelm the cell (was 64px — too big per user feedback).
+            const noteSize = Math.min(cellWidth - 16, 48);
+            noteVisualNode.style.width = noteSize + 'px';
+            noteVisualNode.style.height = noteSize + 'px';
+            noteVisualNode.style.left = '50%';
+            noteVisualNode.style.top = '50%';
+            noteVisualNode.style.transform = 'translate(-50%, -50%)';
+            if (noteData === movePendingNote) {
+              noteVisualNode.style.outline = '2px solid #fff';
+              noteVisualNode.style.opacity = '0.6';
+            }
+            targetCell.appendChild(noteVisualNode);
+          } else {
+            // Recorded notes land between snap rows. Draw them at their real
+            // time (never rounded onto a cell) with a dashed edge so it's
+            // clear they are off-grid.
+            const laneIndex = laneIndexLookupMap[noteData[0]];
+            if(laneIndex === undefined) return;
+            const noteSize = Math.min(laneWidthPx - 16, 48);
+            const centerPx = (noteData[1] / selectedSnapResolutionMs) * MANUAL_GRID_ROW_HEIGHT_PX
+              + (MANUAL_GRID_ROW_HEIGHT_PX / 2);
+            noteVisualNode.classList.add('off-grid-note');
+            noteVisualNode.setAttribute('data-off-grid', 'true');
+            noteVisualNode.style.width = noteSize + 'px';
+            noteVisualNode.style.height = noteSize + 'px';
+            noteVisualNode.style.left = `calc(${laneIndex * 25}% + 12.5%)`;
+            noteVisualNode.style.top = `${centerPx}px`;
+            noteVisualNode.style.transform = 'translate(-50%, -50%)';
+            noteVisualNode.style.pointerEvents =
+              (activeManualToolState === 'delete' || activeManualToolState === 'move') ? 'auto' : 'none';
+            if (noteData === movePendingNote) {
+              noteVisualNode.style.outline = '2px solid #fff';
+              noteVisualNode.style.opacity = '0.6';
+            }
+            attachOffGridNoteInteractions(noteVisualNode, noteData);
+            gridRowsContainer.appendChild(noteVisualNode);
+          }
+        }
+      });
+    }
+
+    // === Note skin loader === Reads the user's noteSkin setting + applies
+    // the corresponding .note-skin-* class to #gridRowsContainer so the CSS
+    // shape overrides take effect (circle/square/bar/diamond/arrow).
+    (function loadEditorNoteSkin() {
+      const SETTINGS_KEY = RhythmShared.getStorageKey('rhythm_minus_redux_settings');
+      let skin = 'circle';
+      try {
+        const raw = localStorage.getItem(SETTINGS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed.noteSkin) skin = String(parsed.noteSkin);
+        }
+      } catch (e) { /* default circle */ }
+      const container = document.getElementById('gridRowsContainer');
+      if (container) container.classList.add('note-skin-' + skin);
+    })();
+
+    // === Ghost preview === On mousemove over the grid, compute the nearest
+    // snap row + lane, position a semi-transparent note at that cell. On
+    // click, the existing cell click handler places the real note. The ghost
+    // is tool-aware: tap=circle, hold=circle+tail hint, delete=red X.
+    (function initGhostPreview() {
+      const ghost = document.getElementById('ghostNotePreview');
+      const viewport = document.getElementById('gridScrollViewport');
+      if (!ghost || !viewport) return;
+      let currentLane = null;
+
+      function updateGhost(e) {
+        // Only show in manual mode + when a tool is active.
+        if (chosenOperationMode !== 'manual') { ghost.classList.remove('visible'); return; }
+        // Find the cell under the cursor.
+        const el = document.elementFromPoint(e.clientX, e.clientY);
+        if (!el || !el.classList.contains('editor-lane-cell')) {
+          ghost.classList.remove('visible');
+          currentLane = null;
+          return;
+        }
+        const lane = el.getAttribute('data-lane-id');
+        const row = el.parentElement; // .timeline-row-lane-block
+        const timestamp = row ? row.getAttribute('data-timestamp') : null;
+        if (!lane || !timestamp) { ghost.classList.remove('visible'); return; }
+
+        currentLane = lane;
+        // Position the ghost over the cell. Cell coords relative to the viewport.
+        const cellRect = el.getBoundingClientRect();
+        const viewportRect = viewport.getBoundingClientRect();
+        const ghostSize = Math.min(cellRect.width - 16, 48);
+        ghost.style.width = ghostSize + 'px';
+        ghost.style.height = ghostSize + 'px';
+        ghost.style.left = (cellRect.left - viewportRect.left + cellRect.width / 2 - ghostSize / 2 + viewport.scrollLeft) + 'px';
+        ghost.style.top = (cellRect.top - viewportRect.top + cellRect.height / 2 - ghostSize / 2 + viewport.scrollTop) + 'px';
+        ghost.setAttribute('data-lane', lane);
+        // Tool-aware styling.
+        ghost.classList.toggle('is-delete', activeManualToolState === 'delete');
+        ghost.classList.add('visible');
+      }
+
+      viewport.addEventListener('mousemove', updateGhost);
+      viewport.addEventListener('mouseleave', () => { ghost.classList.remove('visible'); });
+      // Hide ghost when the tool changes (the next mousemove will re-show it
+      // with the new tool's styling).
+      document.querySelectorAll('.tool-select-row').forEach(row => {
+        row.addEventListener('click', () => setTimeout(() => {
+          if (currentLane) ghost.classList.toggle('is-delete', activeManualToolState === 'delete');
+        }, 0));
+      });
+    })();
+
+    function beginHoldNoteResizeDrag(e, noteData) {
+      e.preventDefault();
+      e.stopPropagation();
+
+      const pxPerMs = MANUAL_GRID_ROW_HEIGHT_PX / selectedSnapResolutionMs;
+      const dragStartClientY = e.clientY;
+      const dragStartDurationMs = noteData[2];
+
+      function handlePointerMoveDuringDrag(moveEvent) {
+        const deltaYPx = moveEvent.clientY - dragStartClientY;
+        const deltaMs = deltaYPx / pxPerMs;
+        let newDurationMs = Math.round((dragStartDurationMs + deltaMs) / 10) * 10;
+        if(newDurationMs < MIN_HOLD_NOTE_DURATION_MS)
+    newDurationMs = MIN_HOLD_NOTE_DURATION_MS;
+
+const maxAllowedDuration = getMaxAllowedHoldDurationMs(
+    noteData[0],
+    noteData[1],
+    noteData
+);
+
+if(newDurationMs > maxAllowedDuration)
+    newDurationMs = maxAllowedDuration;
+
+noteData[2] = newDurationMs;
+        renderActiveChartDataNotesToManualView();
+      }
+
+      function handlePointerUpAfterDrag() {
+        document.removeEventListener('mousemove', handlePointerMoveDuringDrag);
+        document.removeEventListener('mouseup', handlePointerUpAfterDrag);
+      }
+
+      document.addEventListener('mousemove', handlePointerMoveDuringDrag);
+      document.addEventListener('mouseup', handlePointerUpAfterDrag);
+    }
+
+    document.getElementById('btnToggleManualPlayback').addEventListener('click', () => {
+      if(nativeAudioDOMObject.paused) {
+        nativeAudioDOMObject.play();
+        document.getElementById('btnToggleManualPlayback').classList.add('active-play-toggle');
+      } else {
+        nativeAudioDOMObject.pause();
+        document.getElementById('btnToggleManualPlayback').classList.remove('active-play-toggle');
+      }
+    });
+    document.getElementById('btnStopManualPlayback').addEventListener('click', () => {
+      nativeAudioDOMObject.pause(); nativeAudioDOMObject.currentTime = 0;
+      document.getElementById('btnToggleManualPlayback').classList.remove('active-play-toggle');
+    });
+
+    // ==========================================================================
+    // DRAGGABLE MANUAL PLAYHEAD MARKER (QOL #9a)
+    // A draggable seek handle on the left edge of the manual timeline grid.
+    // Dragging it up/down seeks the audio to the row at the cursor's Y position.
+    // During a drag, the update loop's auto-scroll + auto-position are suspended
+    // (via the manualPlayheadDragging flag) so the view doesn't fight the cursor.
+    // ==========================================================================
+    const manualPlayheadLine   = document.getElementById('manualPlayheadLine');
+    const manualPlayheadHandle = document.getElementById('manualPlayheadHandle');
+    let   manualPlayheadDragging = false;
+
+    // Show the playhead line only when the manual screen is active + audio loaded.
+    function syncManualPlayheadVisibility() {
+      if (!manualPlayheadLine) return;
+      const ws = document.getElementById('screenManualWorkspace');
+      const manualActive = ws && !ws.classList.contains('screen-hidden-right') && !ws.classList.contains('screen-hidden-left');
+      const audioLoaded  = nativeAudioDOMObject && nativeAudioDOMObject.src;
+      manualPlayheadLine.classList.toggle('visible', manualActive && !!audioLoaded);
+    }
+    new MutationObserver(syncManualPlayheadVisibility)
+      .observe(document.getElementById('screenManualWorkspace'), { attributes: true, attributeFilter: ['class'] });
+    nativeAudioDOMObject.addEventListener('loadedmetadata', syncManualPlayheadVisibility);
+    syncManualPlayheadVisibility();
+
+    // Find the row whose offsetTop is closest to a given client Y. Each row is
+    // 64px (MANUAL_GRID_ROW_HEIGHT_PX). Returns the row element or null.
+    function rowAtClientY(clientY) {
+      const gridRows = document.getElementById('gridRowsContainer');
+      if (!gridRows) return null;
+      const gridRect = gridRows.getBoundingClientRect();
+      const yRel = clientY - gridRect.top;
+      const rows = gridRows.querySelectorAll('.timeline-row-lane-block');
+      const ROW_H = 64;
+      let idx = Math.floor(yRel / ROW_H);
+      if (idx < 0) idx = 0;
+      if (idx >= rows.length) idx = rows.length - 1;
+      return rows[idx] || null;
+    }
+
+    function seekToClientY(clientY) {
+      const row = rowAtClientY(clientY);
+      if (!row) return;
+      const ts = parseInt(row.getAttribute('data-timestamp'), 10);
+      if (isNaN(ts)) return;
+      const dur = nativeAudioDOMObject.duration || 0;
+      const sec = Math.max(0, Math.min(dur, ts / 1000));
+      nativeAudioDOMObject.currentTime = sec;
+      if (manualPlayheadLine) manualPlayheadLine.style.top = row.offsetTop + 'px';
+    }
+
+    if (manualPlayheadHandle) {
+      function onDragStart(e) {
+        e.preventDefault();
+        manualPlayheadDragging = true;
+        manualPlayheadLine.classList.add('dragging');
+        if (!nativeAudioDOMObject.paused) {
+          nativeAudioDOMObject.pause();
+          document.getElementById('btnToggleManualPlayback').classList.remove('active-play-toggle');
+        }
+      }
+      function onDragMove(e) {
+        if (!manualPlayheadDragging) return;
+        const cy = (e.touches ? e.touches[0].clientY : e.clientY);
+        seekToClientY(cy);
+      }
+      function onDragEnd() {
+        if (!manualPlayheadDragging) return;
+        manualPlayheadDragging = false;
+        manualPlayheadLine.classList.remove('dragging');
+      }
+      manualPlayheadHandle.addEventListener('mousedown', onDragStart);
+      document.addEventListener('mousemove', onDragMove);
+      document.addEventListener('mouseup', onDragEnd);
+      manualPlayheadHandle.addEventListener('touchstart', (e) => { e.preventDefault(); onDragStart(e); }, { passive: false });
+      document.addEventListener('touchmove', (e) => { if (manualPlayheadDragging) { e.preventDefault(); onDragMove(e); } }, { passive: false });
+      document.addEventListener('touchend', onDragEnd);
+      // Keyboard: ArrowUp/Down seeks one row; Home/End jump to start/end.
+      manualPlayheadHandle.addEventListener('keydown', (e) => {
+        const gridRows = document.getElementById('gridRowsContainer');
+        if (!gridRows) return;
+        const rows = gridRows.querySelectorAll('.timeline-row-lane-block');
+        if (!rows.length) return;
+        const curTs = Math.round(nativeAudioDOMObject.currentTime * 1000);
+        let idx = Array.from(rows).findIndex(r => parseInt(r.getAttribute('data-timestamp'),10) >= curTs);
+        if (idx < 0) idx = 0;
+        if (e.key === 'ArrowDown') { idx = Math.min(rows.length-1, idx+1); e.preventDefault(); }
+        else if (e.key === 'ArrowUp') { idx = Math.max(0, idx-1); e.preventDefault(); }
+        else if (e.key === 'Home') { idx = 0; e.preventDefault(); }
+        else if (e.key === 'End') { idx = rows.length-1; e.preventDefault(); }
+        else return;
+        const ts = parseInt(rows[idx].getAttribute('data-timestamp'),10);
+        if (!isNaN(ts)) nativeAudioDOMObject.currentTime = Math.max(0, Math.min(nativeAudioDOMObject.duration||0, ts/1000));
+      });
+    }
+
+
+    // ==========================================================================
+    // AUTOMATIC PERFORMANCE RECORDING SYSTEM
+    // ==========================================================================
+    let isCurrentlyRecordingAutoEngine = false;
+    let liveActiveHeldNoteTrackPointersMap = { l1: null, l2: null, l3: null, l4: null };
+
+    // A key released while paused/recording-stopped used to leave a phantom
+    // held note on the highway and could poison the next take.
+    function clearLiveHeldNoteState() {
+      Object.keys(liveActiveHeldNoteTrackPointersMap).forEach(laneId => {
+        liveActiveHeldNoteTrackPointersMap[laneId] = null;
+      });
+      document.querySelectorAll('.lane-pressed-active').forEach(el => el.classList.remove('lane-pressed-active'));
+    }
+
+    // Starting a new take keeps earlier notes, so don't stack a near-identical
+    // note on top of one that is already charted in the same lane.
+    function hasNearbyChartNote(laneId, startMs, windowMs = 30) {
+      return chartManifestMapArray.some(n => n[0] === laneId && Math.abs((Number(n[1]) || 0) - startMs) <= windowMs);
+    }
+    
+    // -----------------------------------------------------------------------
+    // Load keybinds from shared settings (rhythm_minus_redux_settings).
+    // Falls back to D/F/J/K if no settings have been saved yet.
+    // -----------------------------------------------------------------------
+    (function applyEditorKeybindsFromSettings() {
+      const SETTINGS_KEY = RhythmShared.getStorageKey('rhythm_minus_redux_settings');
+      let binds = ['D', 'F', 'J', 'K'];
+      try {
+        const raw = localStorage.getItem(SETTINGS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.keybinds) && parsed.keybinds.length === 4) {
+            binds = parsed.keybinds.map(k => String(k).toUpperCase());
+          }
+        }
+      } catch (e) { /* use defaults */ }
+      window._editorKeybinds = binds; // ['D','F','J','K'] or user-defined
+
+      // Update receptor key labels on the highway
+      const laneIds = ['l1', 'l2', 'l3', 'l4'];
+      laneIds.forEach((id, i) => {
+        const labelEl = document.querySelector(`[data-lane="${id}"] .key-lbl`);
+        if (labelEl) labelEl.textContent = binds[i];
+      });
+      // Also update the side panel Key Binds card so it matches the
+      // user's actual settings (was hardcoded D/F/J/K in the HTML).
+      laneIds.forEach((id, i) => {
+        const cellKeyEl = document.querySelector(`.keybind-cell[data-lane="${id}"] .keybind-key`);
+        if (cellKeyEl) cellKeyEl.textContent = binds[i];
+      });
+    })();
+
+    // Build the decoder map from the loaded keybinds.
+    // Keys are lowercased for e.key matching. SPACE maps to ' '.
+    function buildKeyBindDecoder(binds) {
+      const map = {};
+      const laneIds = ['l1', 'l2', 'l3', 'l4'];
+      binds.forEach((k, i) => {
+        const normalized = k.toUpperCase() === 'SPACE' ? ' ' : k.toLowerCase();
+        map[normalized] = laneIds[i];
+      });
+      return map;
+    }
+
+    const keyBindLaneReferenceDecoderMap = buildKeyBindDecoder(window._editorKeybinds);
+    // Preview mode flag: when true, the chart plays with audio + notes scroll,
+    // but key presses don't add new notes (visual feedback only).
+    let isPreviewingChart = false;
+    
+    const autoScrollingNotesContainer = document.getElementById('autoScrollingNotesContainer');
+    const selectAutoPixelsPerMs = document.getElementById('selectAutoPixelsPerMs');
+    const btnTriggerAutoRecordStart = document.getElementById('btnTriggerAutoRecordStart');
+    const btnToggleAutoPauseState = document.getElementById('btnToggleAutoPauseState');
+    const gameplayEditorStage = document.getElementById('gameplayEditorStage');
+
+    selectAutoPixelsPerMs.addEventListener('change', (e) => { scaleVelocityPixelsPerMs = parseFloat(e.target.value); });
+
+    // Audio offset controls
+    const audioOffsetSlider = document.getElementById('audioOffsetSlider');
+    const audioOffsetValueDisplay = document.getElementById('audioOffsetValueDisplay');
+    audioOffsetSlider.addEventListener('input', () => {
+      audioOffsetValueDisplay.innerText = `${audioOffsetSlider.value} ms`;
+    });
+    document.getElementById('btnApplyAudioOffset').addEventListener('click', () => {
+      const offsetMs = parseInt(audioOffsetSlider.value, 10);
+      if (offsetMs === 0) { alert('Offset is already 0 ms — nothing to apply.'); return; }
+      if (chartManifestMapArray.length === 0) { alert('No notes to offset.'); return; }
+      if (!confirm(`Shift all ${chartManifestMapArray.length} notes by ${offsetMs > 0 ? '+' : ''}${offsetMs} ms?\n\nThis cannot be undone.`)) return;
+      chartManifestMapArray = chartManifestMapArray
+        .map(n => { const shifted = [...n]; shifted[1] = Math.max(0, shifted[1] + offsetMs); return shifted; })
+        .filter(n => n[1] >= 0);
+      audioOffsetSlider.value = 0;
+      audioOffsetValueDisplay.innerText = '0 ms';
+      alert('Offset applied. All note timestamps have been shifted.');
+    });
+
+    btnTriggerAutoRecordStart.addEventListener('click', () => {
+      haltAllRunningAudioThreads();
+      toggleAutomaticWorkspaceReviewState(false);
+      // Capture the playhead BEFORE the countdown. It may come from the manual
+      // grid's draggable marker or the automatic scrub position — both live on
+      // the shared audio element, so this works in either workspace.
+      const trackDurationMs = loadedAudioRuntimeDurationSec * 1000;
+      const playheadMs = Number.isFinite(nativeAudioDOMObject.currentTime)
+        ? nativeAudioDOMObject.currentTime * 1000
+        : systemPausedReviewOffsetMs;
+      const recordingStartMs = Math.max(0, Math.min(Math.max(0, trackDurationMs - 50), playheadMs));
+      const countdownToken = countdownGeneration;
+      
+      const overlayCurtain = document.getElementById('countdownCurtainOverlay');
+      const digitBox = document.getElementById('countdownGiantDigits');
+      overlayCurtain.classList.add('active-curtain');
+      
+      let countVal = 3;
+      digitBox.innerText = countVal;
+      digitBox.classList.add('pulse-digit');
+
+      activeCountdownToken = setInterval(() => {
+        if (countdownToken !== countdownGeneration) return;
+        digitBox.classList.remove('pulse-digit');
+        countVal--;
+        
+        if(countVal > 0) {
+          setTimeout(() => {
+            digitBox.innerText = countVal;
+            digitBox.classList.add('pulse-digit');
+          }, 40);
+        } else if (countVal === 0) {
+          setTimeout(() => {
+            digitBox.innerText = "GO!";
+            digitBox.classList.add('pulse-digit');
+          }, 40);
+        } else {
+          clearInterval(activeCountdownToken);
+          activeCountdownToken = null;
+          if (countdownToken !== countdownGeneration) return;
+          overlayCurtain.classList.remove('active-curtain');
+          digitBox.classList.remove('pulse-digit');
+          
+          // Keep existing notes. Switching from manual mode or recording a
+          // second layer should add to the chart, not silently erase it.
+          // Use Reset when the user actually wants an empty chart.
+          // Recording begins at the captured playhead, not at song start.
+          systemPausedReviewOffsetMs = recordingStartMs;
+          maxRecordedElapsedMs = recordingStartMs;
+          pausedAtMs = recordingStartMs;
+          resumeAnchorLockMs = recordingStartMs;
+          resumeAnchorLockActive = true;
+          // A real recording is never a preview — clear any stale preview flag
+          // left over from a paused playback, or pause/end handling would treat
+          // the recording as playback (keeping pausedAtMs frozen, skipping
+          // verification on song end).
+          isPreviewingChart = false;
+          nativeAudioDOMObject.currentTime = recordingStartMs / 1000;
+          isCurrentlyRecordingAutoEngine = true;
+          nativeAudioDOMObject.play();
+        }
+      }, 1000);
+    });
+
+    // === Preview Chart mode === Plays the audio + scrolls notes without
+    // recording. Useful for reviewing a chart you just recorded or testing
+    // how it feels. Key presses light up receptors but don't add notes.
+    document.getElementById('btnPreviewChart').addEventListener('click', () => {
+      if (chosenOperationMode !== 'automatic') return;
+      if (isCurrentlyRecordingAutoEngine) {
+        alert('Stop recording first before previewing.');
+        return;
+      }
+      if (!nativeAudioDOMObject || !nativeAudioDOMObject.src) {
+        alert('No audio loaded \u2014 load a song first.');
+        return;
+      }
+      if (chartManifestMapArray.length === 0) {
+        alert('No chart to preview \u2014 record some notes first.');
+        return;
+      }
+      haltAllRunningAudioThreads();
+      toggleAutomaticWorkspaceReviewState(false);
+      const countdownToken = countdownGeneration;
+      // Countdown 3-2-1-GO (same as recording) then start preview.
+      const overlayCurtain = document.getElementById('countdownCurtainOverlay');
+      const digitBox = document.getElementById('countdownGiantDigits');
+      overlayCurtain.classList.add('active-curtain');
+      let countVal = 3;
+      digitBox.innerText = countVal;
+      digitBox.classList.add('pulse-digit');
+      activeCountdownToken = setInterval(() => {
+        if (countdownToken !== countdownGeneration) return;
+        digitBox.classList.remove('pulse-digit');
+        countVal--;
+        if (countVal > 0) {
+          setTimeout(() => {
+            digitBox.innerText = countVal;
+            digitBox.classList.add('pulse-digit');
+          }, 40);
+        } else if (countVal === 0) {
+          setTimeout(() => {
+            digitBox.innerText = 'GO!';
+            digitBox.classList.add('pulse-digit');
+          }, 40);
+        } else {
+          clearInterval(activeCountdownToken);
+          activeCountdownToken = null;
+          if (countdownToken !== countdownGeneration) return;
+          overlayCurtain.classList.remove('active-curtain');
+          digitBox.classList.remove('pulse-digit');
+          // Start preview: play audio + render notes, but DON'T record.
+          // Reuse isCurrentlyRecordingAutoEngine so the render loop follows
+          // audio time. isPreviewingChart distinguishes preview from real
+          // recording so keydown/keyup + the audio-end handler skip the
+          // recording-specific logic.
+          nativeAudioDOMObject.currentTime = 0;
+          isPreviewingChart = true;
+          isCurrentlyRecordingAutoEngine = true;
+          nativeAudioDOMObject.play();
+        }
+      }, 1000);
+    });
+
+    btnToggleAutoPauseState.addEventListener('click', toggleAutoWorkspacePauseStatePipeline);
+
+    // === Play From Playhead === Plays the audio + scrolls notes starting at
+    // the current scrub position (the "playhead") instead of restarting from
+    // 0 like Preview Chart. Playback only — key presses never record notes.
+    document.getElementById('btnPlayFromPlayhead').addEventListener('click', () => {
+      if (chosenOperationMode !== 'automatic') return;
+      if (isCurrentlyRecordingAutoEngine) return; // recording (or already playing)
+      if (!nativeAudioDOMObject || !nativeAudioDOMObject.src) {
+        alert('No audio loaded \u2014 load a song first.');
+        return;
+      }
+      haltAllRunningAudioThreads();
+      const startMs = Math.max(0, Math.min(loadedAudioRuntimeDurationSec * 1000 - 50, systemPausedReviewOffsetMs));
+      // Leave the paused-review presentation (banner / scrub line) — we're
+      // actively playing now.
+      toggleAutomaticWorkspaceReviewState(false);
+      isPreviewingChart = true;
+      // Anchor-lock so the view doesn't snap while currentTime seeks to the start.
+      resumeAnchorLockMs = startMs;
+      resumeAnchorLockActive = true;
+      systemPausedReviewOffsetMs = startMs;
+      nativeAudioDOMObject.currentTime = startMs / 1000;
+      isCurrentlyRecordingAutoEngine = true;
+      nativeAudioDOMObject.play();
+    });
+
+    function toggleAutoWorkspacePauseStatePipeline() {
+      if(chosenOperationMode !== 'automatic') return;
+      cancelActiveCountdown();
+      
+      if(isCurrentlyRecordingAutoEngine) {
+        // --- PAUSING ---
+        isCurrentlyRecordingAutoEngine = false;
+        nativeAudioDOMObject.pause();
+        clearLiveHeldNoteState();
+
+        const exactPauseMs = nativeAudioDOMObject.currentTime * 1000;
+
+        if(isPreviewingChart) {
+          // Pausing a playback (preview / play-from-playhead): leave the
+          // playhead exactly here and DON'T touch pausedAtMs — that stays
+          // anchored to where actual recording stopped, so a later
+          // recording-resume still snaps back seamlessly without duplicating
+          // already-charted notes.
+          systemPausedReviewOffsetMs = exactPauseMs;
+          toggleAutomaticWorkspaceReviewState(true);
+          return;
+        }
+
+        systemPausedReviewOffsetMs = exactPauseMs;
+
+        // Lock in the resume marker at the exact song-time we paused at
+        pausedAtMs = exactPauseMs;
+        maxRecordedElapsedMs = Math.max(maxRecordedElapsedMs, exactPauseMs);
+
+        toggleAutomaticWorkspaceReviewState(true);
+      } else {
+        // --- RESUMING ---
+        if(isPreviewingChart) {
+          // Resuming a playback (preview / play-from-playhead): continue
+          // listening from the current playhead — no countdown, no snapping
+          // to the recording resume point.
+          toggleAutomaticWorkspaceReviewState(false);
+          resumeAnchorLockMs = systemPausedReviewOffsetMs;
+          resumeAnchorLockActive = true;
+          nativeAudioDOMObject.currentTime = Math.max(0, Math.min(loadedAudioRuntimeDurationSec * 1000 - 50, systemPausedReviewOffsetMs)) / 1000;
+          isCurrentlyRecordingAutoEngine = true;
+          nativeAudioDOMObject.play();
+          return;
+        }
+
+        toggleAutomaticWorkspaceReviewState(false);
+
+        // Show a 3-2-1 countdown before resuming recording.
+        const countdownToken = countdownGeneration;
+        const overlayCurtain = document.getElementById('countdownCurtainOverlay');
+        const digitBox = document.getElementById('countdownGiantDigits');
+        overlayCurtain.classList.add('active-curtain');
+
+        let countVal = 3;
+        digitBox.innerText = countVal;
+        digitBox.classList.add('pulse-digit');
+
+        activeCountdownToken = setInterval(() => {
+          if (countdownToken !== countdownGeneration) return;
+          digitBox.classList.remove('pulse-digit');
+          countVal--;
+
+          if(countVal > 0) {
+            setTimeout(() => {
+              digitBox.innerText = countVal;
+              digitBox.classList.add('pulse-digit');
+            }, 40);
+          } else if(countVal === 0) {
+            setTimeout(() => {
+              digitBox.innerText = 'GO!';
+              digitBox.classList.add('pulse-digit');
+            }, 40);
+          } else {
+            clearInterval(activeCountdownToken);
+            activeCountdownToken = null;
+            if (countdownToken !== countdownGeneration) return;
+            overlayCurtain.classList.remove('active-curtain');
+            digitBox.classList.remove('pulse-digit');
+
+            // ALWAYS snap back to the exact paused-at point, regardless of how
+            // far the user scrubbed during review, so recording continues
+            // seamlessly without overwriting/duplicating already-charted notes.
+            nativeAudioDOMObject.currentTime = pausedAtMs / 1000;
+            systemPausedReviewOffsetMs = pausedAtMs;
+
+            resumeAnchorLockMs = pausedAtMs;
+            resumeAnchorLockActive = true;
+
+            isCurrentlyRecordingAutoEngine = true;
+            nativeAudioDOMObject.play();
+          }
+        }, 1000);
+      }
+    }
+
+    function toggleAutomaticWorkspaceReviewState(isReviewActivated) {
+      const banner = document.getElementById('pausedReviewModeBanner');
+      const syncLine = document.getElementById('scrubPausedIndicatorLine');
+      
+      if(isReviewActivated) {
+        banner.style.display = 'block';
+        syncLine.style.display = 'block';
+        btnToggleAutoPauseState.innerText = "Resume [Space]";
+        btnToggleAutoPauseState.classList.add('active-play-toggle');
+        autoScrollingNotesContainer.classList.add('review-mode-active');
+      } else {
+        banner.style.display = 'none';
+        syncLine.style.display = 'none';
+        btnToggleAutoPauseState.innerText = "Pause [Space]";
+        btnToggleAutoPauseState.classList.remove('active-play-toggle');
+        autoScrollingNotesContainer.classList.remove('review-mode-active');
+      }
+    }
+
+    document.getElementById('btnResetAutoTracking').addEventListener('click', () => {
+      if(confirm('Clear all recorded notes? This cannot be undone.')) {
+        haltAllRunningAudioThreads();
+        isPreviewingChart = false;
+        isCurrentlyRecordingAutoEngine = false;
+        chartManifestMapArray = [];
+        systemPausedReviewOffsetMs = 0;
+        maxRecordedElapsedMs = 0;
+        pausedAtMs = 0;
+        resumeAnchorLockActive = false;
+        clearManualUndoStack();
+        nativeAudioDOMObject.currentTime = 0;
+        toggleAutomaticWorkspaceReviewState(false);
+      }
+    });
+
+    // SCROLL SCRUBBING ENGINE PIPELINE (UPSCROLL REVERSED INVERSION)
+    gameplayEditorStage.addEventListener('wheel', (e) => {
+      if(chosenOperationMode !== 'automatic') return;
+      // Don't scroll during active recording (but allow during preview + paused review)
+      if(isCurrentlyRecordingAutoEngine && !isPreviewingChart) return;
+      e.preventDefault();
+      
+      // Negative inversion fixes matching delta alignments
+      systemPausedReviewOffsetMs -= e.deltaY * 1.2;
+      
+      if(systemPausedReviewOffsetMs < 0) systemPausedReviewOffsetMs = 0;
+      // Scrubbing is limited only by the song length — the recording resume
+      // point no longer traps the playhead during paused review.
+      const maxScrubMs = loadedAudioRuntimeDurationSec * 1000;
+      if(systemPausedReviewOffsetMs > maxScrubMs) systemPausedReviewOffsetMs = maxScrubMs;
+      
+      nativeAudioDOMObject.currentTime = systemPausedReviewOffsetMs / 1000;
+    }, { passive: false });
+
+    // CLICK / DRAG TO SEEK (paused review + paused playback only)
+    // Clicking anywhere on the stage seeks the playhead to the song-time under
+    // the cursor; holding and dragging scrubs continuously. Same geometry the
+    // render loop uses to place notes: receptors sit at the fixed bottom
+    // offset and each ms of song-time maps to scaleVelocityPixelsPerMs of
+    // vertical travel. While paused the anchor IS systemPausedReviewOffsetMs,
+    // so updating it + audio.currentTime repositions the view instantly.
+    let stageSeekDragging = false;
+    function stageSeekToClientY(clientY) {
+      const receptorTopPx = window.innerHeight - 135;
+      let targetMs = systemPausedReviewOffsetMs + (clientY - receptorTopPx) / scaleVelocityPixelsPerMs;
+      if (targetMs < 0) targetMs = 0;
+      // Same limit as the wheel scrubber: anywhere in the song, not just up
+      // to the recording resume point.
+      const maxScrubMs = loadedAudioRuntimeDurationSec * 1000;
+      if (targetMs > maxScrubMs) targetMs = maxScrubMs;
+      systemPausedReviewOffsetMs = targetMs;
+      nativeAudioDOMObject.currentTime = targetMs / 1000;
+    }
+    gameplayEditorStage.addEventListener('mousedown', (e) => {
+      if (chosenOperationMode !== 'automatic') return;
+      if (isCurrentlyRecordingAutoEngine) return; // recording or playing — never seek
+      if (!nativeAudioDOMObject || !nativeAudioDOMObject.src) return;
+      e.preventDefault();
+      stageSeekDragging = true;
+      stageSeekToClientY(e.clientY);
+      const onSeekMove = (moveEvent) => { if (stageSeekDragging) stageSeekToClientY(moveEvent.clientY); };
+      const onSeekEnd = () => {
+        stageSeekDragging = false;
+        document.removeEventListener('mousemove', onSeekMove);
+        document.removeEventListener('mouseup', onSeekEnd);
+      };
+      document.addEventListener('mousemove', onSeekMove);
+      document.addEventListener('mouseup', onSeekEnd);
+    });
+
+
+    // --- PHYSICAL INTERFACE HARDWARE CAPTURING MATRIX ---
+    window.addEventListener('keydown', (e) => {
+      const activeEditorElement = document.activeElement;
+      const nonTypingInputs = ['range', 'checkbox', 'radio', 'button', 'submit', 'reset', 'file'];
+      const isTypingTarget = activeEditorElement && (
+        activeEditorElement.isContentEditable ||
+        activeEditorElement.tagName === 'TEXTAREA' ||
+        (activeEditorElement.tagName === 'INPUT' && !nonTypingInputs.includes(activeEditorElement.type))
+      );
+      if (isTypingTarget) return;
+
+      // Ctrl+S / Cmd+S — save draft from anywhere in the editor.
+      if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (chosenOperationMode === 'manual' || chosenOperationMode === 'automatic') saveIfHasContent();
+        return;
+      }
+
+      if(chosenOperationMode === 'manual') {
+        if(e.key === '1') document.querySelectorAll('.tool-select-row')[0].click();
+        if(e.key === '2') document.querySelectorAll('.tool-select-row')[1].click();
+        if(e.key === '3') document.querySelectorAll('.tool-select-row')[2].click();
+        if(e.key === '4') document.querySelectorAll('.tool-select-row')[3].click();
+        if((e.ctrlKey || e.metaKey) && e.key === 'z') {
+          e.preventDefault();
+          undoLastManualAction();
+          return;
+        }
+        if(e.key === 'Escape' && movePendingNote) {
+          movePendingNote = null;
+          renderActiveChartDataNotesToManualView();
+          return;
+        }
+      }
+      
+      if(e.code === 'Space') {
+        e.preventDefault();
+        const spaceLaneId = keyBindLaneReferenceDecoderMap[' '];
+        if (spaceLaneId && isCurrentlyRecordingAutoEngine && !isPreviewingChart
+            && chosenOperationMode === 'automatic') {
+          // Space is bound to a lane — let the lane-recording handler below
+          // consume it instead of treating it as pause.
+        } else {
+          if (chosenOperationMode === 'manual') document.getElementById('btnToggleManualPlayback').click();
+          if (chosenOperationMode === 'automatic') toggleAutoWorkspacePauseStatePipeline();
+          return;
+        }
+      }
+
+      if(!isCurrentlyRecordingAutoEngine || chosenOperationMode !== 'automatic') return;
+      const targetLaneIdStr = keyBindLaneReferenceDecoderMap[e.key.toLowerCase()];
+      if(!targetLaneIdStr) return;
+
+      const visualReceptorRing = document.getElementById(`rc_${targetLaneIdStr}`);
+      if(!visualReceptorRing || visualReceptorRing.classList.contains('lane-pressed-active')) return; 
+      
+      visualReceptorRing.classList.add('lane-pressed-active');
+      // In preview mode, light up the receptor for visual feedback but
+      // don't track the press (no note gets recorded).
+      if (isPreviewingChart) return;
+      const absoluteEventMsTimestamp = Math.round(nativeAudioDOMObject.currentTime * 1000);
+
+      liveActiveHeldNoteTrackPointersMap[targetLaneIdStr] = {
+        lane: targetLaneIdStr,
+        startTime: absoluteEventMsTimestamp
+      };
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if(chosenOperationMode !== 'automatic') return;
+      const targetLaneIdStr = keyBindLaneReferenceDecoderMap[e.key.toLowerCase()];
+      if(!targetLaneIdStr) return;
+
+      const visualReceptorRing = document.getElementById(`rc_${targetLaneIdStr}`);
+      if(visualReceptorRing) visualReceptorRing.classList.remove('lane-pressed-active');
+
+      // In preview mode, just remove the visual feedback \u2014 no note push.
+      if (isPreviewingChart) return;
+      if(!isCurrentlyRecordingAutoEngine) return;
+      const activeTrackingObjectNode = liveActiveHeldNoteTrackPointersMap[targetLaneIdStr];
+      if(!activeTrackingObjectNode) return;
+
+      const absoluteReleaseMsTimestamp = Math.round(nativeAudioDOMObject.currentTime * 1000);
+      const outputCalculatedDurationDelta = absoluteReleaseMsTimestamp - activeTrackingObjectNode.startTime;
+
+      // Tap leeway: presses shorter than TAP_HOLD_THRESHOLD_MS are treated as
+      // taps so quick inputs don't accidentally become tiny hold notes.
+      // Anything at or above the threshold is recorded as a hold note.
+      // 150ms gives a comfortable window for intentional short holds while
+      // still letting crisp taps come through naturally.
+      const TAP_HOLD_THRESHOLD_MS = 150;
+      if (!hasNearbyChartNote(activeTrackingObjectNode.lane, activeTrackingObjectNode.startTime)) {
+        if(outputCalculatedDurationDelta >= TAP_HOLD_THRESHOLD_MS) {
+          chartManifestMapArray.push([activeTrackingObjectNode.lane, activeTrackingObjectNode.startTime, outputCalculatedDurationDelta]);
+        } else {
+          chartManifestMapArray.push([activeTrackingObjectNode.lane, activeTrackingObjectNode.startTime]);
+        }
+      }
+
+      liveActiveHeldNoteTrackPointersMap[targetLaneIdStr] = null; 
+    });
+
+
+    // ==========================================================================
+    // TICK CORE SCHEDULER RENDERING PIPELINE
+    // ==========================================================================
+    // RESUME ANCHOR LOCK: prevents a one-frame visual "snap" right after resuming,
+    // since nativeAudioDOMObject.currentTime takes a moment to actually seek to
+    // the value we set it to.
+    let resumeAnchorLockActive = false;
+    let resumeAnchorLockMs = 0;
+
+    function initiateUnifiedGlobalTickEngine() {
+      function executeRenderPipelineFrame() {
+        if(loadedAudioRuntimeDurationSec > 0) {
+          renderGlobalWorkspaceDynamicViewUpdates();
+        }
+        requestAnimationFrame(executeRenderPipelineFrame);
+      }
+      requestAnimationFrame(executeRenderPipelineFrame);
+    }
+    
+    initiateUnifiedGlobalTickEngine();
+
+    function renderGlobalWorkspaceDynamicViewUpdates() {
+      const runningTimeMs = nativeAudioDOMObject.currentTime * 1000;
+      const totalTrackDurationMs = loadedAudioRuntimeDurationSec * 1000;
+
+      if(isCurrentlyRecordingAutoEngine && !isPreviewingChart) {
+        maxRecordedElapsedMs = Math.max(maxRecordedElapsedMs, runningTimeMs);
+      }
+
+if(nativeAudioDOMObject.ended && isCurrentlyRecordingAutoEngine) {
+        haltAllRunningAudioThreads();
+        // Preview mode: exit preview without sending to verification.
+        // Real recording: auto-launch the verification gameplay.
+        if (isPreviewingChart) {
+          isPreviewingChart = false;
+          isCurrentlyRecordingAutoEngine = false;
+          // Return to the paused-review state at the recording frontier —
+          // NOT a hard reset to 0 (the user may have played from a playhead
+          // mid-song and still wants their scrub position back).
+          systemPausedReviewOffsetMs = maxRecordedElapsedMs;
+          toggleAutomaticWorkspaceReviewState(true);
+          return;
+        }
+        // If verification is cancelled, leave the editor at the end of the
+        // take instead of snapping back to an old scrub point.
+        systemPausedReviewOffsetMs = runningTimeMs;
+        toggleAutomaticWorkspaceReviewState(true);
+        sendChartToVerification();
+        return;
+      }
+
+      if(chosenOperationMode === 'manual') {
+        document.getElementById('lblManualTrackTimeProgress').innerText = `${formatTimestampStringToClockDisplay(runningTimeMs)} / ${formatTimestampStringToClockDisplay(totalTrackDurationMs)}`;
+        const targetSnapRowValue = Math.floor(runningTimeMs / selectedSnapResolutionMs) * selectedSnapResolutionMs;
+        
+        document.querySelectorAll('.timeline-row-lane-block.active-audio-playhead-row').forEach(r => r.classList.remove('active-audio-playhead-row'));
+        const activeTrackingRowElement = document.querySelector(`.timeline-row-lane-block[data-timestamp="${targetSnapRowValue}"]`);
+        
+        if(activeTrackingRowElement) {
+          activeTrackingRowElement.classList.add('active-audio-playhead-row');
+          if(!nativeAudioDOMObject.paused && !manualPlayheadDragging) {
+            gridScrollViewport.scrollTop = activeTrackingRowElement.offsetTop - (gridScrollViewport.clientHeight / 2);
+          }
+        }
+        // Position the draggable playhead line at the active row's offsetTop.
+        // During a drag, we DON'T reposition (the user controls it) so it
+        // doesn't fight the cursor.
+        if (manualPlayheadLine && !manualPlayheadDragging) {
+          const targetTop = activeTrackingRowElement ? activeTrackingRowElement.offsetTop : 0;
+          manualPlayheadLine.style.top = targetTop + 'px';
+        }
+      } else {
+        // Cue the click/drag-to-seek cursor whenever the engine is stopped
+        // (paused review or paused playback) with audio available.
+        gameplayEditorStage.classList.toggle('seek-enabled',
+          chosenOperationMode === 'automatic' && !isCurrentlyRecordingAutoEngine && !!nativeAudioDOMObject.src);
+
+        let activeEvaluationAnchorMs;
+
+        if(isCurrentlyRecordingAutoEngine) {
+          if(resumeAnchorLockActive) {
+            // Hold the view at the resume point until currentTime has actually caught up to the seek target
+            if(Math.abs(runningTimeMs - resumeAnchorLockMs) < 250) {
+              resumeAnchorLockActive = false;
+              activeEvaluationAnchorMs = runningTimeMs;
+            } else {
+              activeEvaluationAnchorMs = resumeAnchorLockMs;
+            }
+          } else {
+            activeEvaluationAnchorMs = runningTimeMs;
+          }
+        } else {
+          activeEvaluationAnchorMs = systemPausedReviewOffsetMs;
+        }
+
+        document.getElementById('lblAutoTrackTimeProgress').innerText = `${formatTimestampStringToClockDisplay(activeEvaluationAnchorMs)} / ${formatTimestampStringToClockDisplay(totalTrackDurationMs)}`;
+        
+        autoScrollingNotesContainer.innerHTML = '';
+        
+        // RECEPTORS FIXED AT BOTTOM SHIFTED EXPLICIT CALC VALUE
+        const fixedReceptorContainerTopPx = window.innerHeight - 135; 
+
+        // 1. EVALUATE AND RENDER STATIC OFFSETS UPSCROLL COMMITTED TARGETS
+        chartManifestMapArray.forEach((noteData, arrayIndex) => {
+          const laneIdStr = noteData[0];
+          const noteStartMs = noteData[1];
+          const noteDurationMs = noteData[2] || 0;
+
+          const timeDeltaMs = noteStartMs - activeEvaluationAnchorMs;
+          
+          // UPSCROLL EQUATION CORRECTIONS: Receptors at the BOTTOM. Future notes start below-screen and rise UP toward the receptor.
+          const calculatedPosTopOffsetPx = fixedReceptorContainerTopPx + (timeDeltaMs * scaleVelocityPixelsPerMs);
+
+          if(calculatedPosTopOffsetPx > window.innerHeight + 200 || calculatedPosTopOffsetPx < -800) return;
+
+          const lanePositionX = laneHorizontalCenterPositions[laneIdStr];
+
+          if(noteDurationMs > 0) {
+            const calculatedTailHeightSpanPx = noteDurationMs * scaleVelocityPixelsPerMs;
+            const tailElementNode = document.createElement('div');
+            tailElementNode.classList.add('live-visual-note-tail');
+            tailElementNode.style.left = lanePositionX;
+            // Tail trail layout flow runs backwards down the screen behind the rising note node
+            tailElementNode.style.top = `${calculatedPosTopOffsetPx}px`;
+            tailElementNode.style.height = `${calculatedTailHeightSpanPx}px`;
+            autoScrollingNotesContainer.appendChild(tailElementNode);
+          }
+
+          const noteBubbleElement = document.createElement('div');
+          noteBubbleElement.classList.add('live-visual-note');
+          noteBubbleElement.setAttribute('data-lane', laneIdStr);
+          if(!isCurrentlyRecordingAutoEngine) noteBubbleElement.classList.add('active-paused-state');
+          
+          noteBubbleElement.style.left = lanePositionX;
+          noteBubbleElement.style.top = `${calculatedPosTopOffsetPx}px`;
+          noteBubbleElement.innerText = noteDurationMs > 0 ? `HOLD` : '●';
+
+          noteBubbleElement.addEventListener('mousedown', (e) => {
+            if(isCurrentlyRecordingAutoEngine) return;
+            e.stopPropagation();
+            e.preventDefault();
+            const deleteIdx = chartManifestMapArray.findIndex(n => n[0] === laneIdStr && n[1] === noteStartMs);
+            if(deleteIdx !== -1) chartManifestMapArray.splice(deleteIdx, 1);
+          });
+
+          autoScrollingNotesContainer.appendChild(noteBubbleElement);
+        });
+
+        // 2. LIVE INTERACTIVE DRAG HOOK: Real-time visual notes on keypress upscroll projection
+        Object.keys(liveActiveHeldNoteTrackPointersMap).forEach(laneIdStr => {
+          const activeNoteNode = liveActiveHeldNoteTrackPointersMap[laneIdStr];
+          if(!activeNoteNode) return;
+
+          const noteStartMs = activeNoteNode.startTime;
+          const liveHoldDurationMs = runningTimeMs - noteStartMs;
+          const timeDeltaMs = noteStartMs - runningTimeMs;
+          
+          const calculatedPosTopOffsetPx = fixedReceptorContainerTopPx + (timeDeltaMs * scaleVelocityPixelsPerMs);
+          const lanePositionX = laneHorizontalCenterPositions[laneIdStr];
+
+          if(liveHoldDurationMs > 0) {
+            const calculatedTailHeightSpanPx = liveHoldDurationMs * scaleVelocityPixelsPerMs;
+            const tailElementNode = document.createElement('div');
+            tailElementNode.classList.add('live-visual-note-tail');
+            tailElementNode.style.left = lanePositionX;
+            tailElementNode.style.top = `${calculatedPosTopOffsetPx}px`;
+            tailElementNode.style.height = `${calculatedTailHeightSpanPx}px`;
+            autoScrollingNotesContainer.appendChild(tailElementNode);
+          }
+
+          const noteBubbleElement = document.createElement('div');
+          noteBubbleElement.classList.add('live-visual-note');
+          noteBubbleElement.setAttribute('data-lane', laneIdStr);
+          noteBubbleElement.style.left = lanePositionX;
+          noteBubbleElement.style.top = `${calculatedPosTopOffsetPx}px`;
+          noteBubbleElement.innerText = liveHoldDurationMs >= 150 ? `HOLD` : '●';
+          
+          autoScrollingNotesContainer.appendChild(noteBubbleElement);
+        });
+
+        // 3. RESUME POINT MARKER: while paused/reviewing, show exactly where
+        // playback will jump back to when resuming (relative to the
+        // currently-scrubbed view position).
+        if(!isCurrentlyRecordingAutoEngine) {
+          const markerTimeDeltaMs = pausedAtMs - activeEvaluationAnchorMs;
+          const markerTopOffsetPx = fixedReceptorContainerTopPx + (markerTimeDeltaMs * scaleVelocityPixelsPerMs);
+
+          if(markerTopOffsetPx <= window.innerHeight + 200 && markerTopOffsetPx >= -800) {
+            const markerLineNode = document.createElement('div');
+            markerLineNode.classList.add('resume-point-marker-line');
+            markerLineNode.style.top = `${markerTopOffsetPx}px`;
+            autoScrollingNotesContainer.appendChild(markerLineNode);
+          }
+        }
+
+        // 4. TIME MARKERS: horizontal gridlines with timestamps that scroll
+        // past with the notes — record mode's equivalent of manual mode's
+        // per-row time labels. Interval adapts to the scroll speed so labels
+        // never crowd together.
+        const markerIntervalMs = [100, 250, 500, 1000, 2000, 5000, 10000]
+          .find(iv => iv * scaleVelocityPixelsPerMs >= 90) || 10000;
+        const markerFirstT = activeEvaluationAnchorMs - (fixedReceptorContainerTopPx + 800) / scaleVelocityPixelsPerMs;
+        const markerLastT  = activeEvaluationAnchorMs + (window.innerHeight + 200 - fixedReceptorContainerTopPx) / scaleVelocityPixelsPerMs;
+        for (let t = Math.ceil(markerFirstT / markerIntervalMs) * markerIntervalMs; t <= markerLastT; t += markerIntervalMs) {
+          if (t < 0) continue;
+          const markerTopPx = fixedReceptorContainerTopPx + (t - activeEvaluationAnchorMs) * scaleVelocityPixelsPerMs;
+          const timeMarkerNode = document.createElement('div');
+          timeMarkerNode.classList.add('auto-time-marker');
+          timeMarkerNode.style.top = `${markerTopPx}px`;
+          const timeMarkerLabel = document.createElement('span');
+          timeMarkerLabel.innerText = formatTimestampStringToClockDisplay(t);
+          timeMarkerNode.appendChild(timeMarkerLabel);
+          autoScrollingNotesContainer.appendChild(timeMarkerNode);
+        }
+      }
+    }
+
+
+    // ==========================================================================
+    // JSON ENGINE AGGREGATION & MODAL CONTROLS
+    // ==========================================================================
+    const exportModalOverlay = document.getElementById('exportModalOverlay');
+    const txtCompiledChartJSONOutput = document.getElementById('txtCompiledChartJSONOutput');
+    const btnCopyJsonToClipboard = document.getElementById('btnCopyJsonToClipboard');
+
+['btnManualExportTrigger', 'btnAutoExportTrigger'].forEach((buttonId) => {
+      document.getElementById(buttonId)?.addEventListener('click', () => {
+        haltAllRunningAudioThreads();
+        // Verified drafts can jump straight to the upload screen instead of
+        // repeating a gameplay pass that already succeeded.
+        sendChartToVerification(currentDraftIsVerified());
+      });
+    });
+
+    // Inject save + drafts buttons into both editor panels.
+    document.querySelectorAll('.editor-control-panel').forEach(panel => {
+      const saveBtn = document.createElement('button');
+      saveBtn.className = 'ctrl-action-btn save-draft-btn';
+      saveBtn.style = 'background:linear-gradient(90deg,var(--neon-magenta),var(--neon-purple)); border:none; color:#fff; font-weight:800; letter-spacing:1px; margin-top:6px;';
+      saveBtn.innerText = '💾 Save Draft';
+      saveBtn.title = 'Save this chart to your projects (Ctrl+S)';
+      saveBtn.addEventListener('click', saveIfHasContent);
+      panel.appendChild(saveBtn);
+
+      const btn = document.createElement('button');
+      btn.className = 'ctrl-action-btn';
+      btn.style = 'border-color: rgba(var(--neon-cyan-rgb),0.3); color: var(--neon-cyan); margin-top: 6px;';
+      btn.innerText = '📋 My Drafts';
+      btn.addEventListener('click', renderDraftListUI);
+      panel.appendChild(btn);
+    });
+
+    function compileAndDisplayFinalChartJSON() {
+      const sortedManifestMap = [...chartManifestMapArray].sort((a, b) => a[1] - b[1]);
+      const individualFormattedStringLines = sortedManifestMap.map(nodeItem => {
+        return `  ${JSON.stringify(nodeItem)}`;
+      });
+      
+      const outputAggregatedChartJsonString = `[\n${individualFormattedStringLines.join(',\n')}\n]`;
+      txtCompiledChartJSONOutput.value = outputAggregatedChartJsonString;
+      exportModalOverlay.classList.add('modal-visible');
+    }
+
+    document.getElementById('btnCloseExportModalOverlay').addEventListener('click', () => {
+      exportModalOverlay.classList.remove('modal-visible');
+    });
+
+    btnCopyJsonToClipboard.addEventListener('click', () => {
+      txtCompiledChartJSONOutput.select();
+      document.execCommand('copy');
+      btnCopyJsonToClipboard.innerText = "Copied!";
+      setTimeout(() => { btnCopyJsonToClipboard.innerText = "Copy Chart JSON"; }, 2000);
+    });
+
+    function formatTimestampStringToClockDisplay(totalMilliseconds) {
+      const minutes = Math.floor(totalMilliseconds / 60000);
+      const seconds = Math.floor((totalMilliseconds % 60000) / 1000);
+      const ms = Math.floor(totalMilliseconds % 1000);
+      return `${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')}.${String(ms).padStart(3,'0')}`;
+    }
+
+    // Render the hub now that all functions are defined
+    renderProjectHub();
+  </script>
+
+  <script>
+    // === Task 36 polish wiring ===
+    // Wire up the empty-state CTA to behave like the topbar New Project button.
+    (function() {
+      var emptyBtn = document.getElementById('btnNewProjectEmpty');
+      var topbarBtn = document.getElementById('btnNewProject');
+      if (emptyBtn && topbarBtn) {
+        emptyBtn.addEventListener('click', function() { topbarBtn.click(); });
+      }
+      // Hold-note tip visibility -- show only when the hold note tool is active.
+      // The tool selection JS uses inline styles, so we observe the active-tool
+      // class via a deferred check instead of injecting into that flow.
+      var tip = document.getElementById('holdNoteTip');
+      if (tip) {
+        var toolRows = document.querySelectorAll('.tool-select-row[data-tool]');
+        function updateTipVisibility() {
+          var activeRow = document.querySelector('.tool-select-row.active-tool');
+          var activeTool = activeRow ? activeRow.getAttribute('data-tool') : null;
+          tip.classList.toggle('visible', activeTool === 'hold');
+        }
+        toolRows.forEach(function(row) {
+          row.addEventListener('click', function() {
+            setTimeout(updateTipVisibility, 0);
+          });
+        });
+        updateTipVisibility();
+      }
+    })();
+  </script>
+
+</body>
+</html>

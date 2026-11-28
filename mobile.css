@@ -1,0 +1,1064 @@
+/* ============================================================================
+   Phone / landscape support — ADDITIVE overrides only.
+   Every rule is scoped to html.is-phone* so desktop layout is untouched.
+   ========================================================================== */
+
+html.is-phone,
+html.is-phone body {
+  overscroll-behavior: none;
+  -webkit-touch-callout: none;
+}
+html.is-phone-landscape,
+html.is-phone-landscape body { overflow-x: hidden; }
+html.is-phone.is-portrait body { overflow: hidden !important; }
+
+/* ONE horizontal gutter for every page. It is 0px on normal screens so pages
+   sit flush to the edge, and grows only to the hardware safe-area inset so the
+   Dynamic Island never covers controls. Defined once; no per-page math. */
+html.is-phone {
+  --edge-gutter: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+}
+html.is-phone.is-portrait .countdown-overlay { display: none !important; }
+
+/* --- Rotate-to-landscape gate (all pages, portrait phones) --------------- */
+#rotateDeviceOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646; /* above page transition (99999), below nothing used */
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: #050208;
+  color: #fff;
+  text-align: center;
+  padding: 24px;
+}
+html.is-phone.is-portrait #rotateDeviceOverlay { display: flex; }
+
+.rotate-device-card {
+  max-width: 420px;
+  padding: 28px 24px;
+  border: 1px solid rgba(0, 243, 255, 0.25);
+  border-radius: 18px;
+  background: rgba(19, 10, 36, 0.9);
+  box-shadow: 0 0 40px rgba(161, 0, 255, 0.18);
+}
+.rotate-device-icon {
+  font-size: 54px;
+  line-height: 1;
+  color: #00f3ff;
+  margin-bottom: 18px;
+  transform: rotate(-35deg);
+}
+.rotate-device-title {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+.rotate-device-text {
+  font-size: 13px;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.68);
+}
+
+/* --- Editor restriction (chart_editor.html only) ------------------------ */
+#phoneEditorBlockOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100001;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: #050208;
+  color: #fff;
+  text-align: center;
+  padding: 24px;
+}
+html.is-phone #phoneEditorBlockOverlay { display: flex; }
+/* No chart creation or osu! uploads on phones — hide the entry point and every
+   control behind it, not just the editor button. */
+html.is-phone #btnGoToChartMenu,
+html.is-phone #btnGoToChartEditor,
+html.is-phone #btnUploadOsz { display: none !important; }
+
+.phone-editor-card {
+  max-width: 460px;
+  padding: 30px 26px;
+  border: 1px solid rgba(255, 0, 119, 0.28);
+  border-radius: 18px;
+  background: rgba(19, 10, 36, 0.92);
+}
+.phone-editor-title {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  margin-bottom: 12px;
+  color: #ff0077;
+}
+.phone-editor-card p {
+  font-size: 13px;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.7);
+  margin-bottom: 22px;
+}
+#phoneEditorBackBtn {
+  min-height: 44px;
+  padding: 10px 26px;
+  border: 1px solid rgba(0, 243, 255, 0.5);
+  border-radius: 10px;
+  background: rgba(0, 243, 255, 0.1);
+  color: #00f3ff;
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+
+/* --- Full-screen four-zone touch layer (gameplay.html only) ------------- */
+#touchLayer {
+  position: fixed;
+  inset: 0;
+  z-index: 6; /* above canvas/stage (<=5), below HUD (10), pause (25), results (30) */
+  display: none;
+  grid-template-columns: repeat(4, 1fr);
+  pointer-events: none;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+html.is-phone-landscape body.touch-controls-active #touchLayer { display: grid; }
+
+.touch-zone {
+  position: relative;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.touch-zone.pressed { background: rgba(0, 243, 255, 0.07); }
+/* A faint inset edge makes each of the four phone touch lanes visible without
+   changing their size or covering the notes. */
+html.is-phone-landscape .touch-zone {
+  outline: 1px solid rgba(0, 243, 255, 0.28);
+  outline-offset: -1px;
+}
+html.is-phone-landscape .touch-zone.pressed {
+  outline-color: rgba(0, 243, 255, 0.65);
+}
+
+.touch-separator {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+}
+.touch-separator.s1 { left: 25%; }
+.touch-separator.s2 { left: 50%; }
+.touch-separator.s3 { left: 75%; }
+
+/* --- Phone-only gameplay pause button ------------------------------------ */
+/* Hidden everywhere except landscape phones while a chart is playing. It sits
+   above the touch lanes (z 6) and HUD (z 10), but below pause (25). */
+#btnMobilePause { display: none; }
+html.is-phone-landscape body.touch-controls-active #btnMobilePause {
+  display: flex;
+  position: fixed;
+  top: calc(6px + env(safe-area-inset-top, 0px));
+  right: var(--edge-gutter);
+  z-index: 12;
+  width: 38px;
+  height: 38px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid rgba(0, 243, 255, 0.55);
+  border-radius: 9px;
+  background: rgba(5, 2, 10, 0.72);
+  color: #00f3ff;
+  box-shadow: 0 0 12px rgba(0, 243, 255, 0.18);
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+html.is-phone-landscape body.touch-controls-active #btnMobilePause:active {
+  background: rgba(0, 243, 255, 0.22);
+}
+html.is-phone-landscape #btnMobilePause svg { width: 16px; height: 16px; fill: currentColor; }
+
+/* --- Small landscape-screen adjustments --------------------------------- */
+html.is-phone-landscape .nav-slider-viewport { max-width: 320px; min-height: 0; }
+html.is-phone-landscape .nav-btn { font-size: 18px; padding: 9px 14px; letter-spacing: 2px; }
+
+.mobile-calibration-hint { display: none; }
+html.is-phone .mobile-calibration-hint {
+  display: block;
+  margin-top: 10px;
+  font-size: 11px;
+  line-height: 1.5;
+  letter-spacing: 0.5px;
+  color: rgba(255, 255, 255, 0.55);
+  text-align: center;
+}
+
+html.is-phone-landscape .stage-container { max-width: 100vw; }
+html.is-phone-landscape .lane { padding-bottom: 48px; }
+html.is-phone-landscape .results-layout { gap: 20px; }
+html.is-phone-landscape .res-rank-panel::before {
+  width: min(320px, 70vw);
+  height: min(320px, 70vw);
+}
+
+/* ============================================================================
+   Landscape phone sizing.
+
+   Longitudinal phones report a CSS viewport around 844x390 (or 667x375 on
+   smaller models), but the original pages were laid out for a desktop-sized
+   window. These overrides shrink spacing/typography on phone landscape only.
+   No global transform/zoom is used, so PIXI coordinates, lane geometry, fixed
+   overlays and hit testing keep using real CSS pixels.
+
+   iOS Home Screen web apps report dvh/innerHeight short by the status-bar
+   height, which leaves an empty band at the bottom. In standalone mode the
+   largest viewport is the real usable screen, so use lvh there. */
+html.is-phone-landscape {
+  --app-vh: 100dvh;
+}
+html.is-phone-landscape.is-standalone {
+  --app-vh: 100lvh;
+}
+
+html.is-phone-landscape body {
+  height: 100vh;
+  height: var(--app-vh, 100dvh);
+  min-height: 0;
+  padding-left: var(--edge-gutter);
+  padding-right: var(--edge-gutter);
+  /* The playfield is pinned to the top below. Vertically centering the flex
+     body makes any vh/dvh disagreement while the mobile toolbar changes push
+     the whole game down and clip its bottom off screen. */
+  justify-content: flex-start;
+}
+html.is-phone-landscape #authGateCover,
+html.is-phone-landscape .full-screen-auth-overlay {
+  height: 100vh;
+  height: var(--app-vh, 100dvh);
+}
+
+/* --- Sign-in / auth screens ------------------------------------------------ */
+html.is-phone-landscape #independentAuthOverlay {
+  padding: 8px 10px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+html.is-phone-landscape #independentAuthOverlay .auth-split-card {
+  width: min(520px, calc(100vw - 20px));
+  max-width: none;
+  min-height: 0;
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  flex-direction: column;
+  border-radius: 14px;
+}
+html.is-phone-landscape #independentAuthOverlay .auth-preview-panel { display: none; }
+html.is-phone-landscape #independentAuthOverlay .auth-form-panel {
+  flex: 1 1 auto;
+  padding: 14px 20px;
+  justify-content: flex-start;
+}
+html.is-phone-landscape #independentAuthOverlay .auth-form-header { margin-bottom: 0; }
+html.is-phone-landscape #independentAuthOverlay .auth-form-header .placeholder-main {
+  font-size: 22px;
+  letter-spacing: 2px;
+}
+html.is-phone-landscape #independentAuthOverlay .auth-tabs {
+  gap: 4px;
+  padding: 3px;
+  margin-top: 10px;
+  border-radius: 9px;
+}
+html.is-phone-landscape #independentAuthOverlay .auth-tab-btn {
+  padding: 6px;
+  font-size: 10px;
+  letter-spacing: 1px;
+  border-radius: 6px;
+}
+html.is-phone-landscape #independentAuthOverlay .auth-container {
+  gap: 7px;
+  margin-top: 10px;
+}
+html.is-phone-landscape #independentAuthOverlay .auth-input {
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  letter-spacing: 1px;
+}
+html.is-phone-landscape #independentAuthOverlay .auth-btn-row {
+  gap: 8px;
+  margin-top: 2px;
+}
+html.is-phone-landscape #independentAuthOverlay .auth-action-btn {
+  padding: 8px;
+  border-radius: 8px;
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+html.is-phone-landscape #independentAuthOverlay .auth-tos-row { gap: 7px; margin: 1px 0 2px; }
+html.is-phone-landscape #independentAuthOverlay .auth-tos-box { width: 14px; height: 14px; }
+html.is-phone-landscape #independentAuthOverlay .auth-tos-text { font-size: 9px; line-height: 1.35; }
+html.is-phone-landscape #independentAuthOverlay .auth-status-log {
+  min-height: 14px;
+  margin-top: 2px;
+  font-size: 10px;
+}
+html.is-phone-landscape .legal-modal-card,
+html.is-phone-landscape .auth-modal-card,
+html.is-phone-landscape .options-modal-card,
+html.is-phone-landscape .info-modal-card {
+  max-width: calc(100vw - 20px) !important;
+  max-height: calc(100vh - 20px) !important;
+  max-height: calc(100dvh - 20px) !important;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 14px;
+}
+html.is-phone-landscape .legal-modal-card,
+html.is-phone-landscape .auth-modal-card,
+html.is-phone-landscape .options-modal-card,
+html.is-phone-landscape .info-modal-card { padding: 16px 20px !important; }
+html.is-phone-landscape .settings-header,
+html.is-phone-landscape .info-modal-header { margin-bottom: 12px; }
+html.is-phone-landscape .settings-header .placeholder-main,
+html.is-phone-landscape .info-modal-header .placeholder-main { font-size: 22px; letter-spacing: 2px; }
+html.is-phone-landscape .settings-tabs { gap: 14px; margin-bottom: 14px; }
+html.is-phone-landscape .settings-tab-btn { font-size: 11px; padding-bottom: 8px; }
+
+/* --- Main menu ------------------------------------------------------------- */
+html.is-phone-landscape .sidebar {
+  width: 400px;
+  height: 100vh;
+  height: var(--app-vh, 100dvh);
+  /* The sidebar is position:fixed, so body padding cannot move it. Apply the
+     left safe-area inset directly or the Dynamic Island covers the nav buttons. */
+  left: var(--edge-gutter);
+  padding: 24px 0 20px 24px;
+}
+html.is-phone-landscape .sidebar-bottom-accent { left: 24px; bottom: 10px; }
+html.is-phone-landscape .logo-container { gap: 8px; margin-bottom: 18px; }
+html.is-phone-landscape .logo-icon { width: 30px; height: 30px; }
+html.is-phone-landscape .logo-text h1 { font-size: 14px; letter-spacing: 2px; }
+html.is-phone-landscape .logo-text p { font-size: 8px; letter-spacing: 2px; margin-top: 2px; }
+html.is-phone-landscape .main-content {
+  flex: 1 1 auto;
+  margin-left: 360px;
+  width: auto;
+  height: 100vh;
+  height: var(--app-vh, 100dvh);
+  padding-bottom: 16px;
+}
+html.is-phone-landscape .nav-slider-viewport { max-width: 300px; min-height: 0; }
+html.is-phone-landscape .nav-group { gap: 6px; }
+html.is-phone-landscape .nav-btn {
+  min-height: 42px;
+  padding: 7px 14px;
+  font-size: 16px;
+  letter-spacing: 1.5px;
+}
+html.is-phone-landscape .btn-sub-text { font-size: 8px; letter-spacing: 1px; }
+html.is-phone-landscape .nav-btn-icon { width: 16px; height: 16px; }
+html.is-phone-landscape .logo-placeholder-card {
+  width: min(48vmin, 210px);
+  height: min(48vmin, 210px);
+  border-width: 2px;
+}
+html.is-phone-landscape .main-content .neon-rings { inset: 14px; }
+html.is-phone-landscape .main-content .neon-rings::before { inset: 16px; }
+html.is-phone-landscape .main-content .neon-rings::after { inset: 32px; }
+html.is-phone-landscape .main-content .placeholder-sub { font-size: 9px; letter-spacing: 5px; margin-bottom: 6px; }
+html.is-phone-landscape .main-content .placeholder-main { font-size: 24px; letter-spacing: 3px; }
+html.is-phone-landscape .profile-widget { left: 24px; bottom: 12px; width: 220px; }
+html.is-phone-landscape .profile-trigger { padding: 7px 10px; }
+html.is-phone-landscape .profile-avatar { width: 26px; height: 26px; }
+
+/* --- Song select ----------------------------------------------------------- */
+html.is-phone-landscape .app-shell {
+  height: 100vh;
+  height: var(--app-vh, 100dvh);
+  min-height: 0;
+  flex-direction: row;
+  gap: 8px;
+  padding: 8px;
+  padding-left: var(--edge-gutter);
+  padding-right: var(--edge-gutter);
+}
+html.is-phone-landscape .top-bar { height: 52px; padding: 0 14px; }
+html.is-phone-landscape .main-layout {
+  height: 100vh;
+  height: var(--app-vh, 100dvh);
+  padding-top: 50px;
+}
+html.is-phone-landscape .left-rail { width: 128px; padding: 10px 8px; border-radius: 12px; }
+html.is-phone-landscape .brand-mini { gap: 6px; margin-bottom: 12px; }
+html.is-phone-landscape .brand-mini .brand-icon { width: 22px; height: 22px; }
+html.is-phone-landscape .brand-mini .brand-text h1 { font-size: 9px; letter-spacing: 1px; }
+html.is-phone-landscape .brand-mini .brand-text p { font-size: 7px; letter-spacing: 1px; }
+html.is-phone-landscape .rail-nav { padding: 8px; gap: 6px; font-size: 10px; letter-spacing: 1px; border-radius: 9px; margin-bottom: 6px; }
+html.is-phone-landscape .rail-ico { width: 16px; }
+html.is-phone-landscape .rail-profile { padding: 6px; gap: 6px; }
+html.is-phone-landscape .rail-profile img { width: 26px; height: 26px; }
+html.is-phone-landscape .rail-name { font-size: 10px; }
+html.is-phone-landscape .brand-text h1 { font-size: 13px; letter-spacing: 1.5px; }
+html.is-phone-landscape .brand-text p { font-size: 8px; letter-spacing: 2px; }
+html.is-phone-landscape .btn-back-menu { padding: 7px 12px; font-size: 9px; letter-spacing: 1px; }
+html.is-phone-landscape .center-stage {
+  padding: 10px 12px 8px;
+  border-radius: 12px;
+  margin-right: 0;
+}
+html.is-phone-landscape .app-shell.detail-open .center-stage { margin-right: 266px; }
+html.is-phone-landscape .detail-panel,
+html.is-phone-landscape .detail-panel.open {
+  width: 250px;
+  max-width: 250px;
+  top: 8px;
+  left: auto;
+  right: var(--edge-gutter);
+  bottom: 8px;
+  border-radius: 12px;
+}
+html.is-phone-landscape .catalog-header { margin-bottom: 8px; }
+html.is-phone-landscape .catalog-header .eyebrow { font-size: 8px; letter-spacing: 2px; margin-bottom: 4px; }
+html.is-phone-landscape .catalog-header h2 { font-size: 20px; margin-bottom: 8px; }
+html.is-phone-landscape .catalog-tagline { font-size: 9px; margin: -4px 0 8px; }
+html.is-phone-landscape .search-input,
+html.is-phone-landscape .sort-select,
+html.is-phone-landscape .filter-btn,
+html.is-phone-landscape .refresh-btn {
+  height: 34px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 10px;
+}
+html.is-phone-landscape .sort-select { min-width: 110px; }
+html.is-phone-landscape .filter-chip { padding: 5px 8px; font-size: 9px; }
+html.is-phone-landscape .quick-filter-row { margin-top: 8px; }
+html.is-phone-landscape .chart-grid,
+html.is-phone-landscape .spotlight-row { grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr)); }
+html.is-phone-landscape .chart-card { padding: 8px; border-radius: 12px; }
+html.is-phone-landscape .song-title { font-size: 11px; }
+html.is-phone-landscape .song-sub,
+html.is-phone-landscape .song-info { font-size: 9px; }
+html.is-phone-landscape .detail-footer { padding: 8px 12px 10px; }
+html.is-phone-landscape .btn-play-chart { padding: 10px; font-size: 11px; letter-spacing: 1px; border-radius: 10px; }
+html.is-phone-landscape .btn-delete-chart,
+html.is-phone-landscape .like-btn { padding: 7px 10px; font-size: 9px; }
+html.is-phone-landscape .leaderboard-row { padding: 6px 8px; gap: 8px; font-size: 10px; }
+html.is-phone-landscape .pb-row .pb-val { font-size: 14px; }
+html.is-phone-landscape .pb-rank-letter { font-size: 24px; }
+
+/* --- Gameplay -------------------------------------------------------------- */
+html.is-phone-landscape .stage-container {
+  height: 100vh;
+  height: var(--app-vh, 100dvh);
+  max-height: var(--app-vh, 100dvh);
+  /* Native dvh tracks rotation and browser chrome without a stale JS pixel
+     value, so the playfield stays pinned to the visible viewport. */
+  position: fixed;
+  top: 0;
+  left: var(--edge-gutter);
+  right: var(--edge-gutter);
+  margin: 0 auto;
+  flex: none;
+}
+html.is-phone-landscape .lane { padding-bottom: 34px; }
+html.is-phone-landscape .key-indicator { margin-top: 6px; font-size: 10px; }
+html.is-phone-landscape .countdown-overlay { font-size: clamp(56px, 10vw, 88px); }
+html.is-phone-landscape .judgment-text { font-size: 18px; letter-spacing: 2px; }
+html.is-phone-landscape .combo-display { margin-bottom: 24px; }
+html.is-phone-landscape .combo-num { font-size: 26px; }
+html.is-phone-landscape .combo-label { font-size: 8px; letter-spacing: 2px; }
+html.is-phone-landscape .start-btn { padding: 12px 26px; font-size: 12px; letter-spacing: 1.5px; }
+html.is-phone-landscape .start-overlay .track-info-line,
+html.is-phone-landscape .verification-start-hint,
+html.is-phone-landscape #settingsInfoLine,
+html.is-phone-landscape .mobile-calibration-hint { margin-top: 8px; font-size: 9px; letter-spacing: 1px; }
+html.is-phone-landscape #btnOpenSettings { font-size: 20px !important; }
+html.is-phone-landscape .score-panel,
+html.is-phone-landscape .accuracy-rating-panel,
+html.is-phone-landscape .accuracy-panel { padding: 7px 10px; border-radius: 9px; }
+html.is-phone-landscape .score-label,
+html.is-phone-landscape .accuracy-label,
+html.is-phone-landscape .stat-row,
+html.is-phone-landscape .health-label { font-size: 8px; letter-spacing: 1px; }
+html.is-phone-landscape .score-digits { font-size: 18px; }
+html.is-phone-landscape .accuracy-percentage { font-size: 16px; }
+html.is-phone-landscape .accuracy-panel { gap: 5px; }
+html.is-phone-landscape #hudStatsPanel { min-width: 100px; }
+html.is-phone-landscape .stat-count { font-size: 11px; margin-left: 6px; }
+html.is-phone-landscape .health-bar-bg { width: 16px; height: min(45vh, 220px); border-radius: 8px; }
+html.is-phone-landscape #settingsModal > div {
+  padding: 14px !important;
+  max-height: calc(100vh - 20px) !important;
+  max-height: calc(100dvh - 20px) !important;
+  border-radius: 14px;
+}
+html.is-phone-landscape #pausePanel {
+  width: 300px;
+  min-width: 260px;
+  padding: 16px 18px;
+}
+html.is-phone-landscape #pauseHeaderRow { margin-bottom: 10px; }
+html.is-phone-landscape #pauseSongName { font-size: 18px; margin-bottom: 6px; }
+html.is-phone-landscape #pauseTimeLeft { font-size: 10px; margin-bottom: 12px; }
+html.is-phone-landscape #pauseStatsRow { gap: 12px; }
+html.is-phone-landscape .pause-stat-value { font-size: 13px; }
+html.is-phone-landscape #pauseButtons { gap: 6px; }
+html.is-phone-landscape .pause-btn { padding: 8px 10px; gap: 8px; font-size: 10px; letter-spacing: 1px; }
+html.is-phone-landscape .results-overlay { padding: 8px 10px; }
+html.is-phone-landscape .results-layout { flex-wrap: nowrap; gap: 10px; }
+html.is-phone-landscape .res-stats-panel { min-width: 0; flex: 1.2; padding: 10px 12px; gap: 6px; border-radius: 14px; }
+html.is-phone-landscape .res-title-block h1 { font-size: 18px; }
+html.is-phone-landscape .res-title-block p { font-size: 8px; letter-spacing: 2px; }
+html.is-phone-landscape .res-score-row { font-size: 32px; padding-bottom: 6px; }
+html.is-phone-landscape .res-metric { padding: 5px 7px; font-size: 9px; letter-spacing: 0.5px; border-radius: 7px; }
+html.is-phone-landscape .res-metric .val { font-size: 13px; }
+html.is-phone-landscape .res-combo-acc-row { gap: 14px; padding: 7px 9px; border-radius: 9px; }
+html.is-phone-landscape .res-block-meta .lbl { font-size: 8px; letter-spacing: 1px; }
+html.is-phone-landscape .res-block-meta .num { font-size: 17px; }
+html.is-phone-landscape .res-actions { gap: 8px; margin-top: 6px; }
+html.is-phone-landscape .btn-res { padding: 8px 12px; font-size: 9px; letter-spacing: 1px; border-radius: 18px; }
+html.is-phone-landscape .res-rank-panel { min-width: 160px; flex: 0 0 160px; }
+html.is-phone-landscape .res-rank-panel::before { width: 220px; height: 220px; }
+html.is-phone-landscape .res-rank-panel::after { width: 180px; height: 180px; }
+html.is-phone-landscape .giant-rank-char { font-size: 140px; margin-right: 20px; }
+
+/* ============================================================================
+   Extra-compact landscape pass.
+
+   The first compact pass still felt zoomed in on real phones. These values
+   shrink the UI further without transform/zoom, so PIXI pixels, lane hit
+   geometry and fixed overlays keep using real CSS pixels.
+   ========================================================================== */
+
+html.is-phone-landscape {
+  --note-size-mult: 0.5 !important;
+  --lane-gap-offset: 0px !important;
+}
+
+/* --- Auth ------------------------------------------------------------------ */
+html.is-phone-landscape #independentAuthOverlay { padding: 6px 8px; }
+html.is-phone-landscape #independentAuthOverlay .auth-split-card {
+  width: min(440px, calc(100vw - 16px));
+  max-height: calc(100vh - 12px);
+  max-height: calc(100dvh - 12px);
+  border-radius: 11px;
+}
+html.is-phone-landscape #independentAuthOverlay .auth-form-panel { padding: 10px 14px; }
+html.is-phone-landscape #independentAuthOverlay .auth-form-header .placeholder-main { font-size: 18px; }
+html.is-phone-landscape #independentAuthOverlay .auth-tabs { margin-top: 7px; padding: 2px; }
+html.is-phone-landscape #independentAuthOverlay .auth-tab-btn { padding: 5px; font-size: 9px; }
+html.is-phone-landscape #independentAuthOverlay .auth-container { gap: 5px; margin-top: 7px; }
+html.is-phone-landscape #independentAuthOverlay .auth-input { padding: 5px 9px; font-size: 10px; border-radius: 7px; }
+html.is-phone-landscape #independentAuthOverlay .auth-action-btn { padding: 6px; font-size: 9px; }
+html.is-phone-landscape #independentAuthOverlay .auth-tos-text { font-size: 8px; }
+html.is-phone-landscape #independentAuthOverlay .auth-status-log { min-height: 11px; font-size: 9px; }
+
+html.is-phone-landscape .legal-modal-card,
+html.is-phone-landscape .auth-modal-card,
+html.is-phone-landscape .options-modal-card,
+html.is-phone-landscape .info-modal-card { padding: 10px 14px !important; border-radius: 11px; }
+html.is-phone-landscape .settings-header .placeholder-main,
+html.is-phone-landscape .info-modal-header .placeholder-main { font-size: 18px; }
+html.is-phone-landscape .settings-tabs { gap: 10px; margin-bottom: 10px; }
+html.is-phone-landscape .settings-tab-btn { font-size: 10px; padding-bottom: 6px; }
+
+/* Options / customization / info are full-screen on phones only in the sense
+   that they stay centered; the cards themselves are deliberately narrower and
+   shorter so every control is reachable without zooming or panning. */
+html.is-phone-landscape .options-modal-card,
+html.is-phone-landscape #customizationOverlay .options-modal-card {
+  width: min(470px, calc(100vw - 24px)) !important;
+  max-width: min(470px, calc(100vw - 24px)) !important;
+  max-height: calc(100vh - 20px) !important;
+  max-height: calc(100dvh - 20px) !important;
+}
+html.is-phone-landscape #infoOverlay .info-modal-card {
+  width: min(540px, calc(100vw - 24px)) !important;
+  max-width: min(540px, calc(100vw - 24px)) !important;
+  height: min(320px, calc(100vh - 20px)) !important;
+  height: min(320px, calc(100dvh - 20px)) !important;
+  padding: 10px 12px !important;
+}
+html.is-phone-landscape .settings-header { margin-bottom: 8px; }
+html.is-phone-landscape .settings-tabs { gap: 8px; margin-bottom: 8px; }
+html.is-phone-landscape .settings-content-pane { padding-right: 4px; margin-bottom: 8px; }
+html.is-phone-landscape .settings-tab-panel { gap: 8px; }
+html.is-phone-landscape .option-item { padding: 8px 10px !important; border-radius: 8px; }
+html.is-phone-landscape .option-header-label { font-size: 9px; letter-spacing: 0.5px; margin-bottom: 5px; }
+html.is-phone-landscape .option-interactive-row { gap: 8px; flex-wrap: wrap; }
+html.is-phone-landscape .settings-actions { gap: 8px; padding-top: 8px; }
+html.is-phone-landscape .settings-action-btn { padding: 7px 12px; font-size: 9px; letter-spacing: 1px; }
+html.is-phone-landscape .keybinds-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+html.is-phone-landscape .keybind-trigger-btn { padding: 7px 0 !important; font-size: 10px !important; }
+html.is-phone-landscape .color-pick-row { gap: 8px; }
+html.is-phone-landscape .neon-color-swatch { width: 34px; height: 34px; }
+html.is-phone-landscape .color-hex-label { min-width: 58px; font-size: 9px; }
+html.is-phone-landscape .info-modal-header { margin-bottom: 8px; }
+html.is-phone-landscape .info-close-x { width: 28px; height: 28px; font-size: 12px; }
+html.is-phone-landscape .info-body { gap: 8px; }
+html.is-phone-landscape .info-tab-rail { width: 92px; gap: 4px; }
+html.is-phone-landscape .info-tab-btn { padding: 6px 7px; font-size: 8px; letter-spacing: 0.5px; }
+html.is-phone-landscape .info-tab-btn .info-tab-sub { display: none; }
+html.is-phone-landscape .info-tab-panel { padding: 10px 12px; }
+html.is-phone-landscape .info-tab-panel h2 { font-size: 12px; }
+html.is-phone-landscape .info-tab-panel ul { gap: 4px; }
+html.is-phone-landscape .info-tab-panel ul li,
+html.is-phone-landscape .info-tab-panel p { font-size: 9px; line-height: 1.4; }
+html.is-phone-landscape .info-entry { margin-bottom: 10px; padding-bottom: 8px; }
+html.is-phone-landscape .info-tab-panel .htp-step { gap: 8px; margin-bottom: 10px; }
+html.is-phone-landscape .info-tab-panel .htp-step-num { width: 22px; height: 22px; font-size: 9px; }
+
+/* --- Main menu -------------------------------------------------------------- */
+html.is-phone-landscape .sidebar { width: 300px; padding: 16px 0 14px 16px; }
+/* The phone-specific SVG keeps the top edge where it was but pulls the bottom
+   of the slant in from 66% to 94% of the panel width. That gives the lower nav
+   buttons room inside the panel without moving or widening the buttons. */
+html:not(.is-phone-landscape) .sidebar-svg-mobile { display: none; }
+html.is-phone-landscape .sidebar-svg:not(.sidebar-svg-mobile) { display: none; }
+html.is-phone-landscape .sidebar-svg-mobile { display: block; }
+html.is-phone-landscape .sidebar-bottom-accent { left: 16px; right: 9%; bottom: 6px; }
+html.is-phone-landscape .main-content {
+  flex: 1 1 auto;
+  margin-left: 270px;
+  width: auto;
+  padding-bottom: 10px;
+}
+html.is-phone-landscape .nav-slider-viewport { max-width: 250px; }
+html.is-phone-landscape .nav-group { gap: 4px; }
+html.is-phone-landscape .nav-btn { min-height: 34px; padding: 5px 10px; font-size: 14px; letter-spacing: 1px; }
+html.is-phone-landscape .btn-sub-text { font-size: 7px; letter-spacing: 0.5px; }
+html.is-phone-landscape .nav-btn-icon { width: 14px; height: 14px; }
+html.is-phone-landscape .logo-container { gap: 6px; margin-bottom: 12px; }
+html.is-phone-landscape .logo-icon { width: 24px; height: 24px; }
+html.is-phone-landscape .logo-text h1 { font-size: 12px; letter-spacing: 1px; }
+html.is-phone-landscape .logo-text p { font-size: 7px; letter-spacing: 1px; }
+html.is-phone-landscape .logo-placeholder-card {
+  width: min(42vmin, 160px);
+  height: min(42vmin, 160px);
+  border-width: 2px;
+}
+html.is-phone-landscape .main-content .placeholder-sub { font-size: 8px; letter-spacing: 3px; margin-bottom: 4px; }
+html.is-phone-landscape .main-content .placeholder-main { font-size: 20px; letter-spacing: 2px; }
+html.is-phone-landscape .profile-widget { left: 16px; bottom: 8px; width: 180px; }
+html.is-phone-landscape .profile-trigger { padding: 5px 8px; }
+html.is-phone-landscape .profile-avatar { width: 22px; height: 22px; }
+
+/* Account options must stay inside the visible sidebar. The old fixed menu
+   started at x=204 on an 844px phone while the panel ends at x=300, so most
+   of it sat over the main content. Anchor it to the profile trigger instead,
+   as a compact two-column row above the button, clear of the nav buttons. */
+html.is-phone-landscape .profile-popover,
+html.is-phone-landscape .profile-widget.open .profile-popover {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 4px);
+  width: 100%;
+  max-width: none;
+  margin-bottom: 0;
+  padding: 5px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  border-radius: 9px;
+  transform: none;
+  z-index: 60;
+}
+html.is-phone-landscape .profile-popover .profile-action-btn,
+html.is-phone-landscape .profile-popover .profile-logout-btn {
+  min-width: 0;
+  min-height: 28px;
+  margin: 0;
+  padding: 5px 3px;
+  font-size: 7px;
+  line-height: 1.15;
+  letter-spacing: 0.3px;
+  white-space: normal;
+}
+/* The sub-panels were centered across the whole viewport, so most of each
+   dialog sat over the main content instead of inside the side panel. Pin all
+   three to the sidebar itself and override their inline centering styles. */
+html.is-phone-landscape #accountSettingsPanel,
+html.is-phone-landscape #notifPanel {
+  left: 8px !important;
+  right: auto !important;
+  top: 8px !important;
+  bottom: auto !important;
+  width: 284px !important;
+  max-width: 284px !important;
+  transform: none !important;
+  max-height: calc(100vh - 16px) !important;
+  max-height: calc(100dvh - 16px) !important;
+  z-index: 100003 !important;
+}
+html.is-phone-landscape #accountSettingsPanel {
+  padding: 12px !important;
+  border-radius: 10px !important;
+}
+html.is-phone-landscape #notifPanel {
+  padding: 8px !important;
+  border-radius: 10px !important;
+}
+html.is-phone-landscape #feedbackOverlay {
+  inset: 0 auto 0 0 !important;
+  width: 300px;
+  background: rgba(0, 0, 0, 0.55);
+}
+html.is-phone-landscape #feedbackOverlay > div {
+  position: absolute !important;
+  left: 8px !important;
+  right: 8px !important;
+  top: 8px !important;
+  bottom: auto !important;
+  width: auto !important;
+  max-width: none !important;
+  margin: 0 !important;
+  transform: none !important;
+  max-height: calc(100vh - 16px) !important;
+  max-height: calc(100dvh - 16px) !important;
+  overflow: auto;
+  padding: 12px !important;
+  gap: 8px;
+  border-radius: 10px !important;
+  z-index: 100003 !important;
+}
+
+/* --- Song select ------------------------------------------------------------ */
+/* Song select is the only page that goes fully edge-to-edge; gameplay and the
+   main menu keep the shared safe-area gutter. No blank gutter between rail and
+   song list either. */
+html.is-phone-landscape .app-shell { gap: 0; padding: 0; }
+html.is-phone-landscape .top-bar { height: 44px; padding: 0 10px; }
+html.is-phone-landscape .main-layout { padding-top: 42px; }
+html.is-phone-landscape .left-rail { width: 108px; padding: 8px 6px; }
+html.is-phone-landscape .brand-mini { margin-bottom: 9px; }
+html.is-phone-landscape .brand-mini .brand-icon { width: 18px; height: 18px; }
+html.is-phone-landscape .brand-mini .brand-text h1 { font-size: 8px; letter-spacing: 0.5px; }
+html.is-phone-landscape .rail-nav { padding: 6px; font-size: 9px; margin-bottom: 4px; }
+html.is-phone-landscape .rail-ico { width: 14px; }
+html.is-phone-landscape .rail-profile img { width: 22px; height: 22px; }
+html.is-phone-landscape .rail-name { font-size: 9px; }
+html.is-phone-landscape .brand-text h1 { font-size: 11px; letter-spacing: 1px; }
+html.is-phone-landscape .brand-text p { font-size: 7px; letter-spacing: 1px; }
+html.is-phone-landscape .btn-back-menu { padding: 5px 9px; font-size: 8px; }
+html.is-phone-landscape .center-stage { padding: 8px 9px 6px; }
+/* The detail panel is fixed and overlays the catalog. Reserving margin for it
+   squeezed the song list every time a chart was opened. */
+html.is-phone-landscape .app-shell.detail-open .center-stage { margin-right: 0; }
+html.is-phone-landscape .detail-panel,
+html.is-phone-landscape .detail-panel.open {
+  width: 186px;
+  max-width: 186px;
+  top: 6px;
+  right: 0;
+  bottom: 6px;
+  border-radius: 12px;
+}
+/* A translated panel can still leave a sliver visible because it is inset
+   from the screen edge. Hide it outright until a chart is selected. */
+html.is-phone-landscape .detail-panel:not(.open) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+html.is-phone-landscape .detail-panel.open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+/* The panel was narrow but its contents were not: the four stat boxes kept
+   their min-content width and spilled past the right edge. Two shorter columns
+   plus tighter type keep all song info inside the smaller panel. */
+html.is-phone-landscape .detail-scroll { padding: 7px; }
+html.is-phone-landscape .detail-close-row { margin-bottom: 5px; }
+html.is-phone-landscape .btn-close-detail { width: 26px; height: 26px; font-size: 12px; border-radius: 50%; }
+html.is-phone-landscape .detail-hero { margin-bottom: 8px; border-radius: 10px; }
+html.is-phone-landscape .detail-hero .hero-text { bottom: 7px; left: 8px; right: 8px; }
+html.is-phone-landscape .detail-hero .hero-eyebrow { font-size: 6px; letter-spacing: 1px; margin-bottom: 2px; }
+html.is-phone-landscape .detail-hero .hero-title { font-size: 13px; }
+html.is-phone-landscape .detail-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin-bottom: 8px; }
+html.is-phone-landscape .detail-stat-box { min-width: 0; padding: 4px 2px; border-radius: 8px; }
+html.is-phone-landscape .detail-stat-box .stat-lbl { font-size: 6px; letter-spacing: 0.5px; margin-bottom: 2px; }
+html.is-phone-landscape .detail-stat-box .stat-val { font-size: 11px; }
+html.is-phone-landscape .detail-stat-box.diff .stat-val { gap: 3px; }
+html.is-phone-landscape .detail-section-title { font-size: 8px; letter-spacing: 1px; margin: 10px 0 5px; }
+html.is-phone-landscape .personal-best-card { padding: 8px; border-radius: 10px; gap: 5px; }
+html.is-phone-landscape .personal-best-card.empty { font-size: 9px; line-height: 1.4; padding: 10px 8px; }
+html.is-phone-landscape .pb-row .pb-lbl { font-size: 8px; letter-spacing: 0.5px; }
+html.is-phone-landscape .pb-row .pb-val { font-size: 12px; }
+html.is-phone-landscape .pb-rank-letter { font-size: 20px; }
+html.is-phone-landscape .leaderboard-empty,
+html.is-phone-landscape .leaderboard-loading { font-size: 9px; padding: 8px; }
+html.is-phone-landscape .detail-footer { padding: 6px 8px 8px; }
+html.is-phone-landscape .catalog-header { margin-bottom: 6px; }
+html.is-phone-landscape .catalog-header .eyebrow { font-size: 7px; letter-spacing: 1px; margin-bottom: 3px; }
+html.is-phone-landscape .catalog-header h2 { font-size: 17px; margin-bottom: 6px; }
+html.is-phone-landscape .catalog-tagline { font-size: 8px; margin: -3px 0 6px; }
+html.is-phone-landscape .search-input,
+html.is-phone-landscape .sort-select,
+html.is-phone-landscape .filter-btn,
+html.is-phone-landscape .refresh-btn { height: 30px; padding: 6px 8px; font-size: 9px; }
+html.is-phone-landscape .sort-select { min-width: 96px; }
+html.is-phone-landscape .filter-chip { padding: 4px 6px; font-size: 8px; }
+html.is-phone-landscape .quick-filter-row { margin-top: 6px; }
+/* More zoomed-out catalog: smaller cards fit another column or two, so the
+   browse area reads as an overview instead of a few large thumbnails. */
+html.is-phone-landscape .chart-grid,
+html.is-phone-landscape .catalog-skeleton-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(88px, 100%), 1fr));
+  gap: 8px;
+}
+/* Spotlight cards need room for rank + thumbnail + title. They used the tiny
+   catalog column width and collapsed down to just the image on phones. */
+html.is-phone-landscape .spotlight-row {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 8px;
+}
+html.is-phone-landscape .spotlight-card { gap: 6px; padding: 6px; border-radius: 10px; }
+html.is-phone-landscape .spotlight-rank { width: 18px; font-size: 12px; }
+html.is-phone-landscape .spotlight-thumb { width: 40px; height: 40px; border-radius: 8px; }
+html.is-phone-landscape .spotlight-title { font-size: 9px; }
+html.is-phone-landscape .spotlight-stats { font-size: 7px; letter-spacing: 0.3px; }
+html.is-phone-landscape .chart-card { padding: 4px; border-radius: 9px; }
+html.is-phone-landscape .song-thumb-wrap { border-radius: 7px; }
+/* On the tiny landscape cards the difficulty badge and HOT/NEW tags share one
+   thumbnail corner. Keep both compact so long difficulty labels cannot collide
+   with a stacked NEW + HOT pair. */
+html.is-phone-landscape .song-badge {
+  top: 3px;
+  left: 3px;
+  padding: 1px 3px;
+  font-size: 6px;
+  letter-spacing: 0.2px;
+}
+html.is-phone-landscape .card-tag-row { top: 3px; right: 3px; gap: 2px; }
+html.is-phone-landscape .discovery-tag {
+  padding: 1px 3px;
+  font-size: 6px;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+}
+html.is-phone-landscape .song-meta { padding: 5px 1px 1px; gap: 2px; }
+html.is-phone-landscape .song-title { font-size: 9px; }
+html.is-phone-landscape .song-sub,
+html.is-phone-landscape .song-info { font-size: 7px; letter-spacing: 0.3px; }
+/* The preview player was full desktop height and pushed the song list off a
+   landscape phone. Keep every control, but use a compact strip instead. */
+html.is-phone-landscape .song-preview-bar.visible,
+html.is-phone-landscape .song-preview-bar.hiding {
+  max-height: 52px;
+  min-height: 0;
+  padding: 5px 7px;
+  margin-top: 6px;
+  gap: 6px;
+  border-radius: 10px;
+}
+html.is-phone-landscape .preview-left { gap: 6px; }
+html.is-phone-landscape .preview-thumb { width: 30px; height: 30px; border-radius: 7px; }
+html.is-phone-landscape .preview-title { font-size: 8px; }
+html.is-phone-landscape .preview-sub { font-size: 7px; }
+html.is-phone-landscape .preview-center { gap: 6px; }
+html.is-phone-landscape .preview-play-btn { width: 26px; height: 26px; font-size: 9px; }
+html.is-phone-landscape .preview-time { font-size: 7px; margin-bottom: 2px; }
+html.is-phone-landscape .preview-seek { height: 12px; }
+html.is-phone-landscape .detail-footer { padding: 6px 9px 8px; }
+html.is-phone-landscape .btn-play-chart { padding: 8px; font-size: 10px; }
+html.is-phone-landscape .btn-delete-chart,
+html.is-phone-landscape .like-btn { padding: 5px 8px; font-size: 8px; }
+/* RP rewards card uses inline desktop sizes; shrink it inside the 186px panel. */
+html.is-phone-landscape #rpRewardsSlot > div {
+  margin-top: 6px !important;
+  padding: 7px 8px !important;
+  border-radius: 8px !important;
+}
+html.is-phone-landscape #rpRewardsSlot > div > div:first-child { margin-bottom: 5px !important; }
+html.is-phone-landscape #rpRewardsSlot span { font-size: 8px !important; }
+html.is-phone-landscape #rpRewardsSlot > div > div:nth-child(2) { height: 4px !important; border-radius: 2px !important; }
+html.is-phone-landscape #rpRewardsSlot > div > div:nth-child(2) > div { border-radius: 2px !important; }
+html.is-phone-landscape #rpRewardsSlot > div > div:nth-child(3) { margin-top: 5px !important; font-size: 8px !important; line-height: 1.35 !important; }
+/* Two-line rows give the username nearly the full panel width instead of
+   ellipsising it beside the score and accuracy. */
+html.is-phone-landscape .leaderboard-row {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 4px 6px;
+  gap: 3px 5px;
+  font-size: 9px;
+}
+html.is-phone-landscape .lb-rank { width: 14px; font-size: 9px; }
+html.is-phone-landscape .lb-name {
+  flex: 1 1 calc(100% - 19px);
+  font-size: 9px;
+  line-height: 1.25;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+html.is-phone-landscape .lb-score { font-size: 9px; }
+html.is-phone-landscape .lb-acc { width: auto; font-size: 8px; text-align: right; margin-left: auto; }
+html.is-phone-landscape .lb-report-btn { width: 18px; height: 18px; font-size: 9px; }
+html.is-phone-landscape .lb-delete-btn { width: 18px !important; height: 18px !important; font-size: 9px !important; margin-left: 0 !important; }
+html.is-phone-landscape .pb-row .pb-val { font-size: 12px; }
+html.is-phone-landscape .pb-rank-letter { font-size: 20px; }
+
+/* --- Gameplay --------------------------------------------------------------- */
+html.is-phone-landscape .stage-container {
+  /* One fixed backdrop width, centered inside the single page gutter. */
+  width: 340px !important;
+  max-width: none;
+  left: var(--edge-gutter);
+  right: var(--edge-gutter);
+  margin: 0 auto;
+  padding: 0 6px;
+  justify-content: center;
+}
+html.is-phone-landscape .game-header { left: var(--edge-gutter); right: var(--edge-gutter); }
+html.is-phone-landscape .left-hud-wrapper { left: var(--edge-gutter); }
+html.is-phone-landscape .health-hud-container { right: var(--edge-gutter); }
+html.is-phone-landscape .lane {
+  flex: 0 1 82px;
+  max-width: 82px;
+  padding-bottom: 10px;
+}
+html.is-phone-landscape .target-circle,
+html.is-phone-landscape .perfect-pulse-ring { border-width: 2px; }
+html.is-phone-landscape .key-indicator { margin-top: 4px; font-size: 8px; }
+html.is-phone-landscape .countdown-overlay { font-size: clamp(40px, 8vw, 64px); }
+html.is-phone-landscape .judgment-text { font-size: 14px; letter-spacing: 1px; }
+html.is-phone-landscape .combo-display { margin-bottom: 16px; }
+html.is-phone-landscape .combo-num { font-size: 20px; }
+html.is-phone-landscape .combo-label { font-size: 7px; letter-spacing: 1px; }
+html.is-phone-landscape .start-btn { padding: 9px 18px; font-size: 10px; letter-spacing: 1px; }
+html.is-phone-landscape #playOverlay > div:first-child { gap: 6px; }
+html.is-phone-landscape .start-overlay .track-info-line,
+html.is-phone-landscape .verification-start-hint,
+html.is-phone-landscape #settingsInfoLine,
+html.is-phone-landscape .mobile-calibration-hint { margin-top: 6px; font-size: 8px; }
+html.is-phone-landscape #btnOpenSettings { font-size: 16px !important; }
+
+html.is-phone-landscape .score-panel,
+html.is-phone-landscape .accuracy-rating-panel,
+html.is-phone-landscape .accuracy-panel { padding: 5px 7px; border-radius: 7px; }
+html.is-phone-landscape .score-label,
+html.is-phone-landscape .accuracy-label,
+html.is-phone-landscape .stat-row,
+html.is-phone-landscape .health-label { font-size: 7px; letter-spacing: 0.5px; }
+html.is-phone-landscape .score-digits { font-size: 14px; }
+html.is-phone-landscape .accuracy-percentage { font-size: 12px; }
+html.is-phone-landscape #hudStatsPanel { min-width: 82px; }
+html.is-phone-landscape .stat-count { font-size: 9px; margin-left: 4px; }
+html.is-phone-landscape .health-bar-bg { width: 12px; height: min(34vh, 150px); border-radius: 6px; }
+html.is-phone-landscape .song-timer-ring { width: 40px; height: 40px; }
+html.is-phone-landscape .song-timer-label { font-size: 7px; }
+html.is-phone-landscape .hit-error-bar-wrap { padding: 6px 8px; border-radius: 8px; gap: 2px; }
+html.is-phone-landscape .hit-error-label { font-size: 7px; letter-spacing: 1px; }
+html.is-phone-landscape #hitErrorBarContainer { width: 120px; height: 24px; }
+html.is-phone-landscape #hitErrorBarContainer canvas { width: 120px !important; height: 24px !important; }
+
+html.is-phone-landscape #settingsModal > div {
+  width: min(520px, 94vw) !important;
+  padding: 10px !important;
+  gap: 8px;
+  border-radius: 11px;
+}
+html.is-phone-landscape #pausePanel { width: 250px; min-width: 220px; padding: 12px 14px; }
+html.is-phone-landscape #pauseHeaderRow { margin-bottom: 7px; }
+html.is-phone-landscape #pauseSongName { font-size: 15px; margin-bottom: 4px; }
+html.is-phone-landscape #pauseTimeLeft { font-size: 9px; margin-bottom: 8px; }
+html.is-phone-landscape #pauseStatsRow { gap: 8px; }
+html.is-phone-landscape .pause-stat-value { font-size: 11px; }
+html.is-phone-landscape #pauseButtons { gap: 4px; }
+html.is-phone-landscape .pause-btn { padding: 6px 8px; gap: 6px; font-size: 9px; }
+
+/* Results on a landscape phone: keep the block narrow, and spend the saved
+   width on height so the judgement counts and the grade are easier to read. */
+html.is-phone-landscape .results-overlay { padding: 4px 6px; }
+html.is-phone-landscape .results-layout {
+  max-width: 560px;
+  margin: 0 auto;
+  gap: 8px;
+}
+html.is-phone-landscape .res-stats-panel {
+  min-width: 0;
+  max-width: none;
+  flex: 1 1 auto;
+  padding: 6px 8px;
+  gap: 3px;
+  border-radius: 9px;
+}
+html.is-phone-landscape .res-title-block h1 { font-size: 11px; letter-spacing: 0.3px; }
+html.is-phone-landscape .res-title-block p { font-size: 6px; letter-spacing: 1px; }
+html.is-phone-landscape .res-score-row { font-size: 20px; padding-bottom: 3px; }
+html.is-phone-landscape .res-grid-metrics {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+html.is-phone-landscape .res-metric {
+  min-width: 0;
+  padding: 5px 4px;
+  font-size: 8px;
+  letter-spacing: 0;
+  border-left-width: 2px;
+  border-radius: 5px;
+}
+html.is-phone-landscape .res-metric .val { font-size: 12px; }
+/* The base rule spans Miss across two columns for the desktop 2-column grid;
+   the landscape phone grid is a single 5-column strip. */
+html.is-phone-landscape .res-metric.miss { grid-column: auto; }
+html.is-phone-landscape .res-combo-acc-row { gap: 8px; padding: 5px 7px; border-radius: 7px; }
+html.is-phone-landscape .res-block-meta .lbl { font-size: 6px; letter-spacing: 0.3px; }
+html.is-phone-landscape .res-block-meta .num { font-size: 12px; }
+html.is-phone-landscape .res-hit-error-row { gap: 3px; padding: 4px 7px; border-radius: 7px; }
+html.is-phone-landscape .res-he-label { font-size: 6px; letter-spacing: 0.3px; }
+html.is-phone-landscape #resHitErrorBar { height: 22px; }
+html.is-phone-landscape #resHitErrorBar canvas { height: 22px !important; }
+html.is-phone-landscape .res-leaderboard-status { font-size: 8px; min-height: 10px; }
+html.is-phone-landscape .res-rp-card { margin-top: 5px; padding: 5px 7px; border-radius: 7px; }
+html.is-phone-landscape .res-rp-value { font-size: 18px; }
+html.is-phone-landscape .res-actions { gap: 5px; margin-top: 4px; }
+html.is-phone-landscape .btn-res { padding: 6px 8px; font-size: 7px; letter-spacing: 0.3px; }
+/* Skeleton mode forces button padding with !important; keep the compact sizes. */
+html.is-phone-landscape body.skeleton-mode .btn-res { padding: 6px 8px !important; }
+/* Give the grade a wider column by trimming the judgement strip; the letter
+   needs breathing room on phones whose font rendering is wider than desktop. */
+html.is-phone-landscape .res-rank-panel { min-width: 192px; flex: 0 0 192px; }
+html.is-phone-landscape .res-rank-panel::before { width: 156px; height: 156px; }
+html.is-phone-landscape .res-rank-panel::after { width: 140px; height: 140px; }
+html.is-phone-landscape .giant-rank-char { font-size: 96px; margin-right: 6px; }
+
+/* --- Offset calibration on a phone ---------------------------------------- */
+/* The desktop card is ~520px tall and overflows a landscape phone, hiding the
+   Apply/Cancel buttons. Keep the same falling-note interaction, just fit it. */
+html.is-phone-landscape #calibrationOverlay .calibration-modal-card {
+  width: min(460px, 94vw);
+  max-width: 460px;
+  padding: 8px 12px 10px;
+  border-radius: 12px;
+}
+html.is-phone-landscape #calibrationOverlay .settings-header { margin-bottom: 2px; }
+html.is-phone-landscape #calibrationOverlay .settings-header .placeholder-sub { font-size: 8px; letter-spacing: 3px; margin-bottom: 2px; }
+html.is-phone-landscape #calibrationOverlay .settings-header .placeholder-main { font-size: 16px; letter-spacing: 2px; }
+html.is-phone-landscape #calibrationOverlay .calibration-stage { width: 100%; height: 140px; margin: 4px auto; }
+html.is-phone-landscape #calibrationOverlay .calib-note-track { width: 56px; height: 128px; }
+html.is-phone-landscape #calibrationOverlay .calib-tracker-circle,
+html.is-phone-landscape #calibrationOverlay .calib-note-circle { width: 36px; height: 36px; left: calc(50% - 18px); }
+html.is-phone-landscape #calibrationOverlay .calib-tracker-circle { bottom: 32px; }
+html.is-phone-landscape #calibrationOverlay .calibration-instructions { font-size: 9px; line-height: 1.35; margin: 2px auto; max-width: 94%; }
+html.is-phone-landscape #calibrationOverlay .calibration-progress { font-size: 10px; margin: 3px 0; }
+html.is-phone-landscape #calibrationOverlay .calib-rec-label { font-size: 8px; letter-spacing: 1px; margin-bottom: 0; }
+html.is-phone-landscape #calibrationOverlay .calib-rec-value { font-size: 24px; }
+html.is-phone-landscape #calibrationOverlay .calib-rec-detail { font-size: 9px; margin-top: 2px; }
+html.is-phone-landscape #calibrationOverlay .calibration-actions { gap: 6px; margin-top: 4px; }
+html.is-phone-landscape #calibrationOverlay .calibration-actions button { padding: 6px 12px; font-size: 9px; }

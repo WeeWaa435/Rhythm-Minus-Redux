@@ -1,0 +1,3907 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; worker-src 'self' blob:">
+  <!-- rhythm-prepaint: dark bg + pre-built overlay injected BEFORE shared.js loads -->
+  <style>html{background:#050208}</style>
+  <script>(function(){try{var K='rhythm_minus_transition_pending';if(!sessionStorage.getItem(K))return;sessionStorage.removeItem(K);document.write('<style>#pageTransitionOverlay{position:fixed;inset:0;z-index:99999;overflow:hidden;pointer-events:auto;display:block}.rhythm-transition-card{position:absolute;inset:0;transform:translateX(0);will-change:transform;clip-path:polygon(0% 0%,78% 0%,100% 50%,78% 100%,0% 100%);width:128.2%;right:auto}.rhythm-transition-card-magenta{background:#ff0055;z-index:1}.rhythm-transition-card-cyan{background:#00e5ff;z-index:2}.rhythm-transition-card-purple{background:#9d00ff;z-index:3}</style><div id="pageTransitionOverlay" class="active covered no-transition"><div class="rhythm-transition-card rhythm-transition-card-magenta"></div><div class="rhythm-transition-card rhythm-transition-card-cyan"></div><div class="rhythm-transition-card rhythm-transition-card-purple"></div></div>');}catch(e){}})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Rhythm Minus">
+  <meta name="theme-color" content="#050208">
+  <link rel="manifest" href="manifest.json">
+  <title>Rhythm Minus - Song Select</title>
+    <link rel="icon" type="image/png" href="assets/RMR_logo.png">
+    <link rel="apple-touch-icon" href="assets/RMR_logo.png">
+    <link rel="stylesheet" href="assets/fonts.css">
+
+
+  <script src="assets/vendor/supabase-js.js"></script>
+  <!-- Shared utilities: page transitions + difficulty display. Loaded sync in <head> so the transition overlay covers the incoming page before <body> renders (no flash). -->
+  <script src="shared.js?v=20261127b"></script>
+  <script src="mobile.js?v=20261127n"></script>
+  <!-- Apply the saved color theme before the body renders (no flash). The
+       shared engine sets the CSS variables + shared background fragments
+       (glows / rings / particles) used by this page. -->
+  <script>RhythmShared.applySavedTheme();</script>
+
+  <style>
+    :root {
+      --bg-dark: #07020d;
+      --panel-bg: rgba(var(--panel-rgb-b), 0.88);
+      --card-bg: linear-gradient(145deg, rgba(var(--panel-rgb-a), 1), rgba(var(--panel-rgb-b), 1));
+      --neon-magenta: #ff0077;
+      --neon-purple: #a100ff;
+      --neon-cyan: #00f3ff;
+      --neon-green: #39ff14;
+      --neon-amber: #ffaa00;
+      --text-main: #ffffff;
+      --text-muted: #a395c4;
+      --hot-glow: 0 0 25px rgba(var(--neon-magenta-rgb), 0.55);
+      --cyan-glow: 0 0 25px rgba(var(--neon-cyan-rgb), 0.45);
+      --ease-juicy: cubic-bezier(0.16, 1, 0.3, 1);
+      /* RGB triplets for alpha-composited accents — themed via shared.js */
+      --neon-magenta-rgb: 255, 0, 119;
+      --neon-purple-rgb: 161, 0, 255;
+      --neon-cyan-rgb: 0, 243, 255;
+      --panel-rgb-a: 19, 10, 36;
+      --panel-rgb-b: 9, 6, 18;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Montserrat', sans-serif; user-select: none; }
+    html, body { height: 100%; }
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .mono { font-family: 'Space Mono', monospace; }
+
+    /* --- Ambient background --- */
+    .bg-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+      background-size: 60px 60px;
+      z-index: 0; opacity: 0.6;
+    }
+    .bg-glow-magenta {
+      position: absolute;
+      width: 800px; height: 800px;
+      background: radial-gradient(circle, rgba(var(--neon-magenta-rgb),0.18) 0%, transparent 65%);
+      top: 10%; left: 70%; transform: translate(-50%,-50%);
+      z-index: 0; pointer-events: none;
+    }
+    .bg-glow-purple {
+      position: absolute; width: 900px; height: 900px;
+      background: radial-gradient(circle, rgba(var(--neon-purple-rgb),0.16) 0%, transparent 70%);
+      bottom: -10%; left: 20%; transform: translate(-50%,-50%);
+      z-index: 0; pointer-events: none;
+    }
+
+    /* --- Perspective grid canvas (animated, same as main menu) --- */
+    #perspectiveGridCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    /* --- Ambient rotating rings (same as main menu) --- */
+    .bg-rings-container {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 0;
+      pointer-events: none;
+      opacity: 0.3;
+      left: 0;
+    }
+    .ring {
+      position: absolute;
+      border: 1px dashed rgba(var(--neon-magenta-rgb), 0.15);
+      border-radius: 50%;
+      animation: rotateRing linear infinite, ringPulse 6s ease-in-out infinite;
+      will-change: transform, opacity;
+    }
+    .ring-1 { width: 600px; height: 600px; animation-duration: 35s, 7s; }
+    .ring-2 { width: 900px; height: 900px; border: 1px solid rgba(var(--neon-purple-rgb), 0.08); animation-duration: 50s, 9s; animation-direction: reverse, normal; }
+    .ring-3 { width: 400px; height: 400px; border: 1px solid rgba(var(--neon-cyan-rgb), 0.1); animation-duration: 22s, 5s; }
+    .ring-4 { width: 1200px; height: 1200px; border: 1px dashed rgba(var(--neon-magenta-rgb), 0.05); animation-duration: 70s, 11s; animation-direction: reverse, normal; }
+    @keyframes rotateRing { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes ringPulse { 0%, 100% { opacity: 0.55; filter: brightness(1); } 50% { opacity: 1; filter: brightness(1.4); } }
+
+    /* --- Floating particles (same as main menu) --- */
+    .particle-field { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+    .bg-particle {
+      position: absolute; background: linear-gradient(135deg, rgba(var(--neon-magenta-rgb), 0.3), rgba(var(--neon-cyan-rgb), 0.3));
+      border-radius: 50%; filter: blur(1px); animation: floatDrift linear infinite;
+    }
+    @keyframes floatDrift {
+      0% { transform: translate(0, 0) scale(1); opacity: 0; }
+      10% { opacity: 0.5; } 90% { opacity: 0.5; }
+      100% { transform: translate(var(--drift-x), var(--drift-y)) scale(1.1); opacity: 0; }
+    }
+
+    /* --- Performance mode: hide heavy effects (same as main menu) --- */
+    body.perf-mode .bg-particle, body.perf-mode .particle-field { display: none !important; }
+    body.perf-mode .bg-grid, body.perf-mode .bg-glow-magenta, body.perf-mode .bg-glow-purple, body.perf-mode .bg-rings-container, body.perf-mode #perspectiveGridCanvas { display: none !important; }
+
+    /* --- Top bar --- */
+    .top-bar {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 92px; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 40px; z-index: 20;
+      background: linear-gradient(to bottom, rgba(7,2,13,0.9), transparent);
+    }
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .brand-icon {
+      width: 30px; height: 30px;
+      background: linear-gradient(135deg, var(--neon-magenta), var(--neon-purple));
+      border-radius: 9px; transform: rotate(45deg);
+      box-shadow: 0 0 18px rgba(var(--neon-magenta-rgb),0.6);
+      position: relative;
+    }
+    .brand-icon::after { content:''; position:absolute; inset:5px; background: var(--bg-dark); border-radius:4px; }
+    .brand-text h1 { font-size: 17px; font-weight: 800; letter-spacing: 3px; text-transform: uppercase; }
+    .brand-text p { font-size: 9px; color: var(--text-muted); letter-spacing: 3px; text-transform: uppercase; margin-top: 2px; }
+
+    .btn-back-menu {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.15);
+      color: #fff;
+      padding: 11px 26px; border-radius: 20px;
+      font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase;
+      cursor: pointer; transition: all 0.2s ease;
+    }
+    .btn-back-menu:hover {
+      background: rgba(var(--neon-magenta-rgb),0.18); border-color: var(--neon-magenta);
+      box-shadow: 0 0 15px rgba(var(--neon-magenta-rgb),0.35);
+    }
+
+    /* --- Layout --- */
+    .main-layout {
+      flex: 1;
+      display: flex; height: 100vh; position: relative; z-index: 5;
+      padding-top: 92px;
+    }
+
+.catalog-column {
+  flex: 1;
+  min-width: 0;
+  padding: 28px 28px 18px 36px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.catalog-header {
+  margin-bottom: 18px;
+}
+
+.catalog-header .eyebrow {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--neon-pink, #ff78d3);
+  letter-spacing: 5px;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+  opacity: 0.95;
+}
+
+.catalog-header h2 {
+  font-size: 34px;
+  line-height: 0.95;
+  font-weight: 900;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-bottom: 16px;
+}
+
+.search-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.search-input {
+  flex: 1;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.08);
+  color: #fff;
+  padding: 13px 16px;
+  border-radius: 14px;
+  font-size: 13px;
+  outline: none;
+}
+
+.sort-select {
+  background: rgb(var(--panel-rgb-a));
+  border: 1px solid rgba(255,255,255,0.12);
+  color: #fff;
+  padding: 13px 36px 13px 14px;
+  border-radius: 14px;
+  font-size: 12px;
+  outline: none;
+  cursor: pointer;
+  min-width: 155px;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='white'><path d='M0 0l5 6 5-6z'/></svg>");
+  background-repeat: no-repeat;
+  background-position: calc(100% - 12px) center;
+}
+
+.chart-card {
+  background: linear-gradient(180deg, rgba(var(--panel-rgb-a), 0.98), rgba(var(--panel-rgb-b), 0.98));
+  border: 1px solid rgba(var(--neon-purple-rgb),0.18);
+  border-radius: 18px;
+  padding: 12px;
+  cursor: pointer;
+  transition: transform 0.2s var(--ease-juicy), box-shadow 0.2s, border-color 0.2s;
+  overflow: hidden;
+}
+
+.chart-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--neon-magenta);
+  box-shadow: 0 0 22px rgba(var(--neon-magenta-rgb),0.22);
+}
+
+.chart-card.selected {
+  border-color: var(--neon-cyan);
+  box-shadow: 0 0 22px rgba(var(--neon-cyan-rgb),0.18);
+}
+
+.song-thumb-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgb(var(--panel-rgb-b));
+}
+
+.song-thumb-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  filter: saturate(1.08) contrast(1.02);
+}
+
+.song-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(var(--panel-rgb-b), 0.75);
+  backdrop-filter: blur(4px);
+  border: 1px solid rgba(255,255,255,0.12);
+  text-transform: uppercase;
+}
+
+.song-launch-btn { display: none; }
+
+.song-vinyl-btn {
+  position: absolute;
+  right: -10%;
+  bottom: -10%;
+  width: 48%;
+  height: auto;
+  aspect-ratio: 1/1;
+  border-radius: 50%;
+  box-shadow: 0 0 20px rgba(255,79,216,0.4), 0 6px 24px rgba(0,0,0,0.65);
+  animation: vinyl-spin 4s linear infinite paused;
+  transition: box-shadow 0.3s ease;
+}
+.song-vinyl-btn svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.chart-card:hover .song-vinyl-btn {
+  animation-play-state: running;
+  box-shadow: 0 0 40px rgba(255,79,216,0.7), 0 8px 40px rgba(0,0,0,0.8);
+}
+@keyframes vinyl-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.song-meta {
+  padding: 10px 2px 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.song-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.song-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.song-info {
+  margin-top: 4px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-muted);
+}
+
+.song-info .song-score {
+  color: var(--neon-green);
+  font-family: 'Space Mono', monospace;
+  font-weight: 700;
+}
+
+/* song-preview-bar duplicate — main styles defined in the second block below */
+
+.detail-panel {
+  width: 420px;
+  background: var(--panel-bg);
+  backdrop-filter: blur(25px);
+  border-left: 1px solid rgba(var(--neon-purple-rgb),0.2);
+  display: flex;
+  flex-direction: column;
+  transform: translate3d(calc(100% + 14px), 0, 0);
+  transition: transform 0.5s var(--ease-juicy);
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  bottom: 14px;
+  z-index: 15;
+  overflow: hidden;
+}
+
+.detail-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+
+
+    .personal-best-card {
+      background: rgba(57,255,20,0.06);
+      border: 1px solid rgba(57,255,20,0.22);
+      border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .personal-best-card.empty {
+      background: rgba(255,255,255,0.02); border: 1px dashed rgba(255,255,255,0.1);
+      color: var(--text-muted);
+      font-size: 12px; text-align: center; padding: 22px 16px; line-height: 1.6;
+    }
+    .pb-row { display: flex; justify-content: space-between; align-items: baseline; }
+    .pb-row .pb-lbl { font-size: 10px; letter-spacing: 2px; color: var(--text-muted); text-transform: uppercase; }
+    .pb-row .pb-val { font-size: 20px; font-weight: 900; font-family: 'Space Mono', monospace; color: var(--neon-green); }
+    .pb-row .pb-val.acc { color: var(--neon-cyan); }
+    .pb-rank-letter {
+      font-size: 34px;
+      font-weight: 900; font-style: italic; line-height: 1;
+      filter: drop-shadow(0 0 10px rgba(255,255,255,0.15));
+    }
+    .pb-card-top { display: flex; align-items: center; justify-content: space-between; }
+
+    .leaderboard-list { display: flex; flex-direction: column; gap: 8px; }
+    .leaderboard-row {
+      display: flex; align-items: center; gap: 12px;
+      background: rgba(255,255,255,0.02);
+      border: 1px solid rgba(255,255,255,0.05);
+      border-radius: 12px; padding: 10px 14px;
+      font-size: 12px;
+    }
+    .leaderboard-row.is-you {
+      border-color: rgba(var(--neon-cyan-rgb),0.35); background: rgba(var(--neon-cyan-rgb),0.05);
+    }
+    .lb-rank {
+      width: 24px; text-align: center; font-weight: 900;
+      font-family: 'Space Mono', monospace;
+      color: var(--text-muted); font-size: 12px; flex-shrink: 0;
+    }
+    .lb-rank.gold { color: #fffb00; }
+    .lb-rank.silver { color: #d6d6ff; }
+    .lb-rank.bronze { color: #ffaa55; }
+    .lb-name { flex: 1; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .lb-score { font-family: 'Space Mono', monospace; font-weight: 700; color: var(--neon-green); }
+    .lb-acc { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--text-muted); width: 56px; text-align: right; }
+    .leaderboard-empty {
+      color: var(--text-muted); font-size: 12px; text-align: center; padding: 18px;
+      line-height: 1.6;
+      background: rgba(255,255,255,0.02); border: 1px dashed rgba(255,255,255,0.08); border-radius: 12px;
+    }
+    .leaderboard-loading { color: var(--text-muted); font-size: 12px; text-align: center; padding: 18px; }
+
+    /* --- Sticky play footer --- */
+    .detail-footer {
+      padding: 18px 28px 24px 28px;
+      border-top: 1px solid rgba(255,255,255,0.06);
+      background: rgba(var(--panel-rgb-b), 0.6);
+    }
+    .btn-play-chart {
+      width: 100%;
+      padding: 18px; border-radius: 16px;
+      background: linear-gradient(90deg, #ff0084, #8f00ff);
+      color: #fff; border: none; font-size: 14px; font-weight: 800;
+      letter-spacing: 3px; text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 0 30px rgba(var(--neon-magenta-rgb),0.5);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+      display: flex; align-items: center; justify-content: center;
+      gap: 10px;
+    }
+    .btn-play-chart:hover { transform: scale(1.02); box-shadow: 0 0 40px rgba(var(--neon-magenta-rgb),0.75); }
+
+    .btn-delete-chart {
+      width: 100%; padding: 10px 20px;
+      background: rgba(255, 40, 40, 0.08);
+      border: 1px solid rgba(255, 60, 60, 0.3);
+      color: #ff4444; border-radius: 12px;
+      font-size: 10px; font-weight: 700; letter-spacing: 2px;
+      text-transform: uppercase; cursor: pointer;
+      transition: all 0.2s; margin-top: 8px;
+    }
+    .btn-delete-chart:hover {
+      background: rgba(255, 40, 40, 0.18);
+      border-color: #ff4444;
+      box-shadow: 0 0 16px rgba(255, 60, 60, 0.3);
+    }
+    .btn-delete-chart:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .like-btn {
+      display: flex;
+      align-items: center; gap: 8px;
+      background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1);
+      color: var(--text-muted); padding: 10px 18px; border-radius: 12px;
+      font-size: 12px;
+      font-weight: 700; letter-spacing: 1px;
+      cursor: pointer; transition: all 0.2s; width: 100%; margin-top: 6px;
+    }
+    .like-btn:hover { border-color: var(--neon-magenta); color: var(--neon-magenta); }
+    .like-btn.liked {
+      background: rgba(var(--neon-magenta-rgb),0.12); border-color: var(--neon-magenta);
+      color: var(--neon-magenta); box-shadow: 0 0 12px rgba(var(--neon-magenta-rgb),0.2);
+    }
+    .like-btn .like-heart { font-size: 14px; }
+
+    /* --- Placeholder when nothing selected --- */
+    .panel-placeholder {
+      flex: 1;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 40px; text-align: center; color: var(--text-muted); gap: 14px;
+    }
+    .panel-placeholder .ph-icon {
+      width: 64px; height: 64px; border-radius: 50%;
+      border: 2px dashed rgba(var(--neon-purple-rgb),0.3);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px; color: var(--neon-purple);
+    }
+    .panel-placeholder h3 { color: #fff; font-size: 15px; letter-spacing: 1px; }
+    .panel-placeholder p { font-size: 12px; line-height: 1.7; max-width: 280px; }
+
+    /* --- Loading state --- */
+    .loading-spinner-row {
+      grid-column: 1 / -1;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 80px 0; gap: 16px; color: var(--text-muted);
+    }
+    .spinner-ring {
+      width: 38px; height: 38px; border-radius: 50%;
+      border: 3px solid rgba(255,255,255,0.08); border-top-color: var(--neon-cyan);
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+:root {
+  --bg-dark: #07020d;
+  --panel-bg: rgba(var(--panel-rgb-b), 0.88);
+  --card-bg: linear-gradient(145deg, rgba(var(--panel-rgb-a), 1), rgba(var(--panel-rgb-b), 1));
+  --neon-magenta: #ff0077;
+  --neon-purple: #a100ff;
+  --neon-cyan: #00f3ff;
+  --neon-green: #39ff14;
+  --text-main: #ffffff;
+  --text-muted: #a395c4;
+  --hot-glow: 0 0 25px rgba(var(--neon-magenta-rgb), 0.55);
+  --cyan-glow: 0 0 25px rgba(var(--neon-cyan-rgb), 0.45);
+  --ease-juicy: cubic-bezier(0.16, 1, 0.3, 1);
+  /* RGB triplets for alpha-composited accents — themed via shared.js */
+  --neon-magenta-rgb: 255, 0, 119;
+  --neon-purple-rgb: 161, 0, 255;
+  --neon-cyan-rgb: 0, 243, 255;
+  --panel-rgb-a: 19, 10, 36;
+  --panel-rgb-b: 9, 6, 18;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Montserrat', sans-serif; user-select: none; }
+html, body { height: 100%; }
+body {
+  background-color: var(--bg-dark);
+  color: var(--text-main);
+  min-height: 100vh;
+  overflow: hidden;
+}
+
+.bg-grid {
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+  background-size: 60px 60px;
+  opacity: 0.55;
+  z-index: 0;
+}
+.bg-glow-magenta,
+.bg-glow-purple {
+  position: fixed;
+  pointer-events: none;
+  z-index: 0;
+}
+.bg-glow-magenta {
+  width: 800px; height: 800px;
+  background: radial-gradient(circle, rgba(var(--neon-magenta-rgb),0.16) 0%, transparent 65%);
+  top: 10%; left: 70%;
+  transform: translate(-50%,-50%);
+}
+.bg-glow-purple {
+  width: 900px; height: 900px;
+  background: radial-gradient(circle, rgba(var(--neon-purple-rgb),0.14) 0%, transparent 70%);
+  bottom: -10%; left: 18%;
+  transform: translate(-50%,-50%);
+}
+
+.app-shell {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  gap: 14px;
+  padding: 14px;
+}
+
+.left-rail {
+  width: clamp(140px, 12vw, 176px);
+  flex-shrink: 0;
+  background: rgba(var(--panel-rgb-b), 0.82);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 18px;
+  backdrop-filter: blur(18px);
+  display: flex;
+  flex-direction: column;
+  padding: 16px 12px;
+}
+
+.brand-mini {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 26px;
+}
+.brand-mini .brand-icon {
+  width: 30px; height: 30px;
+  border-radius: 7px;
+  object-fit: contain;
+  flex-shrink: 0;
+  background: none;
+  transform: none;
+  box-shadow: none;
+}
+.brand-mini .brand-text h1 {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 2.4px;
+  text-transform: uppercase;
+}
+.brand-mini .brand-text p {
+  font-size: 8px;
+  color: var(--text-muted);
+  letter-spacing: 2.8px;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+.rail-nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.06);
+  background: rgba(255,255,255,0.03);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
+  cursor: pointer;
+  margin-bottom: 10px;
+}
+.rail-nav.active {
+  background: linear-gradient(90deg, rgba(var(--neon-magenta-rgb),0.28), rgba(var(--neon-purple-rgb),0.24));
+  border-color: rgba(var(--neon-magenta-rgb),0.35);
+  box-shadow: 0 0 16px rgba(var(--neon-magenta-rgb),0.18);
+}
+.rail-ico {
+  width: 20px;
+  text-align: center;
+  color: var(--neon-magenta);
+}
+
+.rail-spacer { flex: 1; }
+
+.rail-profile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.06);
+}
+.rail-profile img {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.rail-name {
+  font-size: 12px;
+  font-weight: 800;
+}
+.rail-rank {
+  font-size: 8px;
+  color: var(--neon-green);
+  letter-spacing: 2px;
+  margin-top: 2px;
+}
+
+.center-stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: rgba(var(--panel-rgb-b), 0.55);
+  border: 1px solid rgba(255,255,255,0.05);
+  border-radius: 18px;
+  backdrop-filter: blur(18px);
+  display: flex;
+  flex-direction: column;
+  padding: 26px 26px 16px;
+  overflow: hidden;
+  transition: margin-right 0.5s var(--ease-juicy);
+}
+/* The detail panel is overlaid, so it only takes layout space once a chart is selected. */
+.app-shell.detail-open .center-stage { margin-right: 434px; }
+
+.catalog-header {
+  margin-bottom: 14px;
+}
+.catalog-header .eyebrow {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--neon-cyan);
+  letter-spacing: 5px;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+.catalog-header h2 {
+  font-size: 32px;
+  line-height: 0.95;
+  font-weight: 900;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-bottom: 16px;
+}
+
+.search-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.search-input {
+  flex: 1;
+  min-width: 0;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.08);
+  color: #fff;
+  padding: 13px 16px;
+  border-radius: 14px;
+  font-size: 13px;
+  outline: none;
+}
+.search-input::placeholder { color: var(--text-muted); }
+
+.sort-select {
+  background: rgb(var(--panel-rgb-a));
+  border: 1px solid rgba(255,255,255,0.12);
+  color: #fff;
+  padding: 13px 36px 13px 14px;
+  border-radius: 14px;
+  font-size: 12px;
+  outline: none;
+  cursor: pointer;
+  min-width: 150px;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='white'><path d='M0 0l5 6 5-6z'/></svg>");
+  background-repeat: no-repeat;
+  background-position: calc(100% - 12px) center;
+}
+.sort-select option {
+  background: rgb(var(--panel-rgb-a));
+  color: #fff;
+}
+.filter-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(255,255,255,0.04);
+  color: #fff;
+  cursor: pointer;
+}
+
+/* === SONGS discovery hub (scoped to the SONGS tab at runtime) === */
+.catalog-heading-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.catalog-tagline {
+  margin: -8px 0 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.hub-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  padding-top: 2px;
+}
+.cache-status {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.cache-status[data-kind="fresh"] { color: var(--neon-green); }
+.cache-status[data-kind="refreshing"] { color: var(--neon-cyan); }
+.cache-status[data-kind="error"] { color: var(--neon-magenta); }
+
+.quick-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.filter-chip {
+  border: 1px solid rgba(255,255,255,0.09);
+  background: rgba(255,255,255,0.035);
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+.filter-chip:hover {
+  color: #fff;
+  border-color: rgba(var(--neon-purple-rgb), 0.4);
+}
+.filter-chip.active {
+  color: #fff;
+  border-color: rgba(var(--neon-cyan-rgb), 0.6);
+  background: rgba(var(--neon-cyan-rgb), 0.14);
+}
+.result-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 14px 0 10px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.result-line strong { color: #fff; }
+.result-context { color: var(--neon-cyan); }
+.discovery-only[hidden] { display: none !important; }
+
+.spotlight-section { margin-bottom: 16px; }
+.spotlight-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 10px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--neon-magenta);
+}
+.spotlight-heading::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: rgba(var(--neon-magenta-rgb), 0.18);
+}
+.spotlight-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.spotlight-card {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid rgba(var(--neon-magenta-rgb), 0.22);
+  border-radius: 14px;
+  background: rgba(var(--panel-rgb-a), 0.72);
+  cursor: pointer;
+  transition: border-color 0.25s ease, transform 0.25s var(--ease-juicy);
+}
+.spotlight-card:hover {
+  border-color: var(--neon-magenta);
+  transform: translateY(-2px);
+}
+.spotlight-card.selected { border-color: var(--neon-cyan); }
+.spotlight-rank {
+  flex-shrink: 0;
+  width: 24px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--neon-magenta);
+}
+.spotlight-thumb {
+  flex-shrink: 0;
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: rgb(var(--panel-rgb-b));
+}
+.spotlight-copy { min-width: 0; flex: 1; }
+.spotlight-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.spotlight-stats {
+  margin-top: 3px;
+  font-size: 10px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card-tag-row { display: none; }
+.chart-grid.hub-active .card-tag-row {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+.discovery-tag {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  padding: 4px 7px;
+  border-radius: 999px;
+  border: 1px solid;
+  background: rgba(var(--panel-rgb-b), 0.82);
+}
+.tag-new { color: var(--neon-green); border-color: rgba(var(--neon-cyan-rgb), 0.55); }
+.tag-hot { color: var(--neon-magenta); border-color: rgba(var(--neon-magenta-rgb), 0.6); }
+
+.catalog-skeleton-grid {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
+  gap: 14px;
+}
+.skeleton-card {
+  padding: 12px;
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 18px;
+  background: rgba(var(--panel-rgb-a), 0.5);
+}
+.skeleton-block {
+  border-radius: 10px;
+  background: linear-gradient(
+    100deg,
+    rgba(255,255,255,0.04) 20%,
+    rgba(255,255,255,0.10) 45%,
+    rgba(255,255,255,0.04) 70%
+  );
+  background-size: 200% 100%;
+  animation: catalogShimmer 1.5s linear infinite;
+}
+.skeleton-thumb { width: 100%; aspect-ratio: 1 / 1; }
+.skeleton-line { height: 10px; margin-top: 10px; }
+.skeleton-line.short { width: 58%; }
+@keyframes catalogShimmer {
+  from { background-position: 200% 0; }
+  to   { background-position: -200% 0; }
+}
+body.arl-no-transitions .skeleton-block { animation: none; background: rgba(255,255,255,0.08); }
+
+.catalog-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 6px;
+  padding-bottom: 12px;
+}
+.catalog-scroll::-webkit-scrollbar { width: 6px; }
+.catalog-scroll::-webkit-scrollbar-thumb { background: rgba(var(--neon-purple-rgb),0.3); border-radius: 6px; }
+
+.chart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
+  gap: 14px;
+}
+
+.chart-card {
+  background: rgba(var(--panel-rgb-a), 0.94);
+  border: 1px solid rgba(var(--neon-purple-rgb),0.16);
+  border-radius: 18px;
+  padding: 12px;
+  cursor: pointer;
+  transition: transform 0.25s var(--ease-juicy), box-shadow 0.4s ease, border-color 0.4s ease, opacity 0.25s ease;
+  overflow: hidden;
+}
+.chart-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--neon-magenta);
+  box-shadow: 0 0 22px rgba(var(--neon-magenta-rgb),0.22);
+}
+.chart-card.selected {
+  border-color: var(--neon-cyan);
+  box-shadow: 0 0 28px rgba(var(--neon-cyan-rgb),0.28), 0 0 8px rgba(var(--neon-cyan-rgb),0.1) inset;
+  animation: cardSelectPulse 0.5s var(--ease-juicy) both;
+}
+@keyframes cardSelectPulse {
+  0%   { box-shadow: 0 0 0px rgba(var(--neon-cyan-rgb),0); border-color: rgba(var(--neon-purple-rgb),0.16); }
+  50%  { box-shadow: 0 0 38px rgba(var(--neon-cyan-rgb),0.45); border-color: var(--neon-cyan); }
+  100% { box-shadow: 0 0 28px rgba(var(--neon-cyan-rgb),0.28), 0 0 8px rgba(var(--neon-cyan-rgb),0.1) inset; border-color: var(--neon-cyan); }
+}
+
+.song-thumb-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgb(var(--panel-rgb-b));
+}
+.song-thumb-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  filter: saturate(1.08) contrast(1.02);
+}
+.song-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(var(--panel-rgb-b), 0.75);
+  backdrop-filter: blur(4px);
+  border: 1px solid rgba(255,255,255,0.12);
+  text-transform: uppercase;
+}
+.song-meta {
+  padding: 10px 2px 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.song-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.song-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.song-info {
+  margin-top: 4px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-muted);
+}
+.song-info .song-score {
+  color: var(--neon-green);
+  font-family: 'Space Mono', monospace;
+  font-weight: 700;
+}
+
+.song-preview-bar {
+  margin-top: 14px;
+  min-height: 74px;
+  background: rgba(var(--panel-rgb-a), 0.92);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 12px 14px;
+  backdrop-filter: blur(16px);
+  overflow: hidden;
+  max-height: 0;
+  min-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  margin-top: 0;
+  opacity: 0;
+  border-width: 0;
+  transition: max-height 0.35s var(--ease-juicy), opacity 0.3s ease, padding 0.3s ease, margin-top 0.3s ease, border-width 0.3s ease;
+}
+.song-preview-bar.visible {
+  max-height: 100px;
+  min-height: 74px;
+  padding: 12px 14px;
+  margin-top: 14px;
+  opacity: 1;
+  border-width: 1px;
+  animation: previewFadeIn 0.75s var(--ease-juicy) both;
+}
+.song-preview-bar.hiding {
+  animation: previewFadeOut 0.5s ease forwards;
+  pointer-events: none;
+}
+@keyframes previewFadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes previewFadeOut {
+  from { opacity: 1; transform: translateY(0); }
+  to   { opacity: 0; transform: translateY(6px); }
+}
+.detail-scroll {
+  transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.detail-scroll.fading-out {
+  opacity: 0 !important;
+  transform: translateY(-10px);
+  pointer-events: none;
+}
+.detail-scroll.fading-in {
+  opacity: 0 !important;
+  transform: translateY(14px);
+  transition: none;
+}
+.detail-scroll.fading-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+.preview-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.preview-thumb {
+  width: 50px;
+  height: 50px;
+  border-radius: 12px;
+  object-fit: cover;
+  background: rgb(var(--panel-rgb-b));
+  flex-shrink: 0;
+}
+.preview-meta { min-width: 0; }
+.preview-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.preview-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.preview-center {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.preview-play-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: none;
+  background: linear-gradient(135deg, #ff4fd8, #9b3cff);
+  color: #fff;
+  font-size: 14px;
+  box-shadow: 0 0 20px rgba(255,79,216,0.35);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.preview-progress-wrap { flex: 1; min-width: 0; }
+.preview-time {
+  font-size: 10px;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+.preview-seek {
+  width: 100%;
+  accent-color: var(--neon-magenta);
+}
+
+.detail-panel {
+  width: min(420px, calc(100% - 28px));
+  max-width: 100%;
+  background: var(--panel-bg);
+  backdrop-filter: blur(25px);
+  border-left: 1px solid rgba(var(--neon-purple-rgb),0.2);
+  display: flex;
+  flex-direction: column;
+  transform: translate3d(calc(100% + 14px), 0, 0);
+  transition: transform 0.5s var(--ease-juicy);
+  position: absolute;
+  inset: 14px 14px 14px auto;
+  z-index: 15;
+  overflow: hidden;
+  border-radius: 18px;
+}
+.detail-panel.open { transform: translate3d(0,0,0); }
+
+.detail-scroll { flex: 1; overflow-y: auto; padding: 24px; }
+.detail-scroll::-webkit-scrollbar { width: 5px; }
+.detail-scroll::-webkit-scrollbar-thumb { background: rgba(var(--neon-purple-rgb),0.3); border-radius: 6px; }
+
+.detail-close-row { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+.btn-close-detail {
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.1);
+  color: var(--text-muted);
+  width: 34px; height: 34px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; font-size: 16px;
+}
+.detail-id-line {
+  display: flex; align-items: center; gap: 7px;
+  margin: -2px 0 10px;
+  min-width: 0;
+  opacity: 0.58;
+  font-size: 9px;
+  color: var(--text-muted);
+  transition: opacity 0.18s ease;
+}
+.detail-id-line:hover { opacity: 0.9; }
+.detail-id-line .id-prefix {
+  flex-shrink: 0;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+.detail-id-line #detailChartId {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9px;
+  color: var(--text-muted);
+  user-select: all;
+}
+.copy-id-btn {
+  flex-shrink: 0;
+  width: 20px; height: 20px;
+  padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.09);
+  border-radius: 5px;
+  color: inherit;
+  cursor: pointer;
+  transition: color 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+}
+.copy-id-btn:hover { color: var(--neon-cyan); border-color: rgba(var(--neon-cyan-rgb),0.35); background: rgba(var(--neon-cyan-rgb),0.06); }
+.copy-id-btn:active { transform: scale(0.92); }
+.copy-id-btn.copied { color: var(--neon-cyan); border-color: rgba(var(--neon-cyan-rgb),0.4); background: rgba(var(--neon-cyan-rgb),0.1); }
+.copy-id-btn .icon-check { display: none; }
+.copy-id-btn.copied .icon-copy { display: none; }
+.copy-id-btn.copied .icon-check { display: block; }
+.detail-hero {
+  width: 100%;
+  aspect-ratio: 16/9;
+  border-radius: 18px;
+  overflow: hidden;
+  position: relative;
+  background: rgb(var(--panel-rgb-b));
+  margin-bottom: 18px;
+  border: 1px solid rgba(255,255,255,0.06);
+}
+.detail-hero img { width: 100%; height: 100%; object-fit: cover; }
+.detail-hero .hero-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(7,2,13,0.95) 0%, rgba(7,2,13,0.1) 60%, transparent 100%);
+}
+.detail-hero .hero-text { position: absolute; bottom: 14px; left: 16px; right: 16px; }
+.detail-hero .hero-eyebrow {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--neon-cyan);
+  margin-bottom: 4px;
+}
+.detail-hero .hero-title {
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  line-height: 1.2;
+}
+
+.detail-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.detail-stat-box {
+  background: rgba(255,255,255,0.025);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 14px;
+  padding: 12px 6px;
+  text-align: center;
+}
+.detail-stat-box .stat-lbl {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+.detail-stat-box .stat-val {
+  font-size: 18px;
+  font-weight: 900;
+  font-family: 'Space Mono', monospace;
+}
+.detail-stat-box.diff .stat-val {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.detail-section-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  margin: 22px 0 10px 0;
+}
+
+.personal-best-card {
+  background: rgba(57,255,20,0.06);
+  border: 1px solid rgba(57,255,20,0.22);
+  border-radius: 16px;
+  padding: 16px;
+}
+.personal-best-card.empty {
+  background: rgba(255,255,255,0.02);
+  border: 1px dashed rgba(255,255,255,0.1);
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: center;
+  padding: 22px 16px;
+  line-height: 1.6;
+}
+.pb-row { display: flex; justify-content: space-between; align-items: baseline; }
+.pb-row .pb-lbl {
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+.pb-row .pb-val {
+  font-size: 20px;
+  font-weight: 900;
+  font-family: 'Space Mono', monospace;
+  color: var(--neon-green);
+}
+.pb-row .pb-val.acc { color: var(--neon-cyan); }
+.pb-rank-letter {
+  font-size: 34px;
+  font-weight: 900;
+  font-style: italic;
+  line-height: 1;
+}
+
+.leaderboard-list { display: flex; flex-direction: column; gap: 8px; }
+.leaderboard-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(255,255,255,0.02);
+  border: 1px solid rgba(255,255,255,0.05);
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-size: 12px;
+}
+.leaderboard-row.is-you {
+  border-color: rgba(var(--neon-cyan-rgb),0.35);
+  background: rgba(var(--neon-cyan-rgb),0.05);
+}
+.lb-rank {
+  width: 24px;
+  text-align: center;
+  font-weight: 900;
+  font-family: 'Space Mono', monospace;
+  color: var(--text-muted);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.lb-rank.gold { color: #fffb00; }
+.lb-rank.silver { color: #d6d6ff; }
+.lb-rank.bronze { color: #ffaa55; }
+.lb-name { flex: 1; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lb-score { font-family: 'Space Mono', monospace; font-weight: 700; color: var(--neon-green); }
+.lb-acc { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--text-muted); width: 56px; text-align: right; }
+.leaderboard-empty {
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: center;
+  padding: 18px;
+  line-height: 1.6;
+  background: rgba(255,255,255,0.02);
+  border: 1px dashed rgba(255,255,255,0.08);
+  border-radius: 12px;
+}
+
+.detail-footer {
+  padding: 18px 24px 24px 24px;
+  border-top: 1px solid rgba(255,255,255,0.06);
+  background: rgba(var(--panel-rgb-b), 0.6);
+}
+.btn-play-chart {
+  width: 100%;
+  padding: 18px;
+  border-radius: 16px;
+  background: linear-gradient(90deg, #ff0084, #8f00ff);
+  color: #fff;
+  border: none;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 0 30px rgba(var(--neon-magenta-rgb),0.5);
+}
+
+.panel-placeholder {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+  text-align: center;
+  color: var(--text-muted);
+  gap: 14px;
+}
+.panel-placeholder .ph-icon {
+  width: 64px; height: 64px; border-radius: 50%;
+  border: 2px dashed rgba(var(--neon-purple-rgb),0.3);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 22px; color: var(--neon-purple);
+}
+.panel-placeholder h3 { color: #fff; font-size: 15px; letter-spacing: 1px; }
+.panel-placeholder p { font-size: 12px; line-height: 1.7; max-width: 280px; }
+
+.loading-spinner-row {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 80px 0;
+  gap: 16px;
+  color: var(--text-muted);
+}
+.spinner-ring {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 3px solid rgba(255,255,255,0.08);
+  border-top-color: var(--neon-cyan);
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+
+
+@media (max-width: 1200px) {
+  .detail-panel { width: min(380px, calc(100% - 28px)); }
+  .app-shell.detail-open .center-stage { margin-right: 394px; }
+  .spotlight-row { grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); }
+  .cache-status { display: none; }
+}
+@media (max-width: 900px) {
+  body { overflow-x: hidden; overflow-y: auto; }
+  .app-shell {
+    height: auto;
+    min-height: 100%;
+    flex-direction: column;
+  }
+  .left-rail { width: 100%; }
+  .detail-panel,
+  .detail-panel.open {
+    width: 100%;
+    max-width: none;
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    border-radius: 0;
+    transform: translate3d(100%, 0, 0);
+  }
+  .detail-panel.open { transform: translate3d(0, 0, 0); }
+  .app-shell.detail-open .center-stage { margin-right: 0; }
+  .catalog-heading-row { flex-direction: column; gap: 10px; }
+  .hub-actions { padding-top: 0; }
+  .spotlight-row { grid-template-columns: 1fr; }
+}
+
+
+    /* === A.R.L Mode (Advanced Reduced Lag) === */
+    body.arl-no-transitions *, body.arl-no-transitions *::before, body.arl-no-transitions *::after {
+      transition: none !important; animation: none !important;
+    }
+    body.arl-no-shadows * {
+      box-shadow: none !important; text-shadow: none !important;
+      backdrop-filter: none !important; -webkit-backdrop-filter: none !important; filter: none !important;
+    }
+    body.arl-no-background .bg-particle, body.arl-no-background .particle-field,
+    body.arl-no-background .bg-grid, body.arl-no-background .bg-glow-magenta,
+    body.arl-no-background .bg-glow-purple, body.arl-no-background .bg-rings-container {
+      display: none !important;
+    }
+    body.arl-no-visualizer .visualizer-container, body.arl-no-visualizer .hero-bars-wrapper {
+      display: none !important;
+    }
+    /* === Skeleton Mode === */
+        body.skeleton-mode, body.skeleton-mode * {
+          background: transparent !important; background-image: none !important;
+          border: none !important; border-radius: 0 !important;
+          box-shadow: none !important; text-shadow: none !important;
+          backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+          filter: none !important; animation: none !important; transition: none !important;
+          transform: none !important; letter-spacing: normal !important; text-transform: none !important;
+        }
+        /* opacity: not forced globally — let normal CSS handle visibility (sub-menu buttons use opacity:0 to hide) */
+        body.skeleton-mode .hidden, body.skeleton-mode .session-active { opacity: 0 !important; pointer-events: none !important; }
+        body.skeleton-mode .interact-scrim.hidden, body.skeleton-mode .session-active.full-screen-auth-overlay { display: none !important; }
+        body.skeleton-mode .interact-scrim { background: #111 !important; }
+        body.skeleton-mode { background: #111 !important; color: #ddd !important; font-family: monospace !important; font-size: 14px !important; }
+        body.skeleton-mode button, body.skeleton-mode .nav-btn, body.skeleton-mode a, body.skeleton-mode input, body.skeleton-mode select {
+          background: #2a2a2a !important; border: 1px solid #555 !important; color: #ddd !important;
+          padding: 6px 12px !important; border-radius: 4px !important; cursor: pointer !important; display: inline-block !important;
+        }
+        body.skeleton-mode button:hover, body.skeleton-mode .nav-btn:hover, body.skeleton-mode a:hover {
+          background: #383838 !important; border-color: #888 !important; color: #fff !important;
+        }
+        body.skeleton-mode input[type="range"] { height: 6px !important; padding: 0 !important; -webkit-appearance: none !important; appearance: none !important; }
+        body.skeleton-mode input[type="checkbox"] { width: 16px !important; height: 16px !important; padding: 0 !important; }
+
+    /* === RP Leaderboard rows === */
+    .rp-row {
+      display: flex; align-items: center; gap: 14px;
+      padding: 12px 16px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px;
+      transition: border-color 0.2s, background 0.2s, transform 0.2s;
+    }
+    .rp-row:hover { background: rgba(var(--neon-cyan-rgb),0.05); border-color: rgba(var(--neon-cyan-rgb),0.25); transform: translateY(-1px); }
+    .rp-row.is-you {
+      background: linear-gradient(135deg, rgba(var(--neon-cyan-rgb),0.12), rgba(var(--neon-purple-rgb),0.08));
+      border-color: rgba(var(--neon-cyan-rgb),0.45);
+      box-shadow: 0 0 18px rgba(var(--neon-cyan-rgb),0.15);
+    }
+    .rp-row .rp-rank {
+      width: 32px; flex-shrink: 0; text-align: center;
+      font-family: 'Space Mono', monospace;
+      font-size: 14px; font-weight: 700; color: var(--text-muted);
+      letter-spacing: 1px;
+    }
+    .rp-row.rp-gold   .rp-rank { color: #ffd54a; }
+    .rp-row.rp-silver .rp-rank { color: #c0c8d4; }
+    .rp-row.rp-bronze .rp-rank { color: #cd7f4a; }
+    .rp-row .rp-avatar {
+      width: 32px; height: 32px; flex-shrink: 0;
+      background: linear-gradient(135deg, rgba(var(--neon-cyan-rgb),0.15), rgba(var(--neon-purple-rgb),0.20));
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; font-weight: 700; color: #fff;
+    }
+    .rp-row .rp-name {
+      flex: 1; font-size: 14px; font-weight: 600; color: #fff;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .rp-row .rp-value {
+      font-family: 'Space Mono', monospace;
+      font-size: 15px; font-weight: 700; color: var(--neon-cyan);
+      letter-spacing: 0.5px;
+    }
+    .rp-empty {
+      text-align: center; padding: 36px 18px;
+      color: var(--text-muted); font-size: 13px; line-height: 1.6;
+    }
+    .rp-empty .rp-empty-icon { font-size: 32px; margin-bottom: 8px; opacity: 0.5; }
+
+    /* ── Reporting ───────────────────────────────────────────────────────── */
+    .btn-report-chart {
+      width: 100%; margin-top: 8px;
+      background: rgba(var(--neon-cyan-rgb),0.06);
+      border: 1px solid rgba(var(--neon-cyan-rgb),0.25);
+      color: var(--neon-cyan);
+      border-radius: 8px; padding: 7px 10px;
+      font-family: inherit; font-size: 10px; font-weight: 700;
+      letter-spacing: 1px; text-transform: uppercase;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .btn-report-chart:hover:not(:disabled) {
+      background: rgba(var(--neon-cyan-rgb),0.16);
+      border-color: var(--neon-cyan);
+      box-shadow: 0 0 12px rgba(var(--neon-cyan-rgb),0.25);
+    }
+    .lb-report-btn {
+      background: rgba(var(--neon-cyan-rgb),0.08);
+      border: 1px solid rgba(var(--neon-cyan-rgb),0.25);
+      color: var(--neon-cyan);
+      border-radius: 4px; padding: 0;
+      width: 22px; height: 22px;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; font-family: inherit;
+      font-size: 11px; font-weight: 700;
+      flex-shrink: 0;
+      transition: all 0.2s;
+    }
+    .lb-report-btn:hover:not(:disabled) {
+      background: rgba(var(--neon-cyan-rgb),0.18);
+      border-color: var(--neon-cyan);
+    }
+    .btn-report-chart.reported, .lb-report-btn.reported {
+      color: var(--neon-green) !important;
+      border-color: rgba(57,255,20,0.35) !important;
+      background: rgba(57,255,20,0.08) !important;
+      cursor: default !important; opacity: 0.9;
+      box-shadow: none !important;
+    }
+    .report-reason-option {
+      display: flex; align-items: center; gap: 10px;
+      padding: 11px 12px; border-radius: 10px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.09);
+      color: #fff; font-size: 12px; line-height: 1.4;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .report-reason-option:hover { border-color: rgba(var(--neon-purple-rgb),0.5); }
+    .report-reason-option:has(input:checked) {
+      border-color: var(--neon-purple);
+      background: rgba(var(--neon-purple-rgb),0.12);
+    }
+    .report-reason-option input { accent-color: var(--neon-purple); flex-shrink: 0; }
+
+  </style>
+  <link rel="stylesheet" href="mobile.css?v=20261127n">
+</head>
+<body>
+  <script>
+    // Apply perf-mode from saved settings before heavy effects render.
+    try { const _s = RhythmShared.getSavedSettings(); if (_s.perfMode) document.body.classList.add('perf-mode'); if (_s.arlMode) { if (_s.arlDisableTransitions) document.body.classList.add('arl-no-transitions'); if (_s.arlStripShadows) document.body.classList.add('arl-no-shadows'); if (_s.arlHideBackground) document.body.classList.add('arl-no-background'); if (_s.arlMinimalHud) document.body.classList.add('arl-minimal-hud'); if (_s.arlDisableVisualizer) document.body.classList.add('arl-no-visualizer'); if (_s.arlSkeletonMode) document.body.classList.add('skeleton-mode'); } } catch(e) {}
+  </script>
+  <div class="bg-grid"><canvas id="perspectiveGridCanvas"></canvas></div>
+  <div class="bg-glow-magenta"></div>
+  <div class="bg-glow-purple"></div>
+  <div class="bg-rings-container">
+    <div class="ring ring-4"></div>
+    <div class="ring ring-2"></div>
+    <div class="ring ring-1"></div>
+    <div class="ring ring-3"></div>
+  </div>
+  <div class="particle-field" id="particleField"></div>
+
+  <div class="app-shell">
+    <aside class="left-rail">
+      <div class="brand-mini">
+        <img class="brand-icon" src="assets/RMR_logo.png" alt="Rhythm Minus">
+        <div class="brand-text">
+          <h1>Rhythm Minus</h1>
+          <p>Song Select</p>
+        </div>
+      </div>
+
+      <button id="btnSongs" class="rail-nav active" type="button">
+        <span class="rail-ico">♪</span>
+        <span>SONGS</span>
+      </button>
+
+      <button id="btnMyCharts" class="rail-nav" type="button" style="display:none; white-space:nowrap;">
+        <span class="rail-ico">♫</span>
+        <span>MY CHARTS</span>
+      </button>
+
+      <button id="btnLiked" class="rail-nav" type="button" style="display:none; white-space:nowrap;">
+        <span class="rail-ico">♥</span>
+        <span>LIKED</span>
+      </button>
+
+      <button id="btnLeaderboard" class="rail-nav" type="button">
+        <span class="rail-ico">★</span>
+        <span>RP RANKS</span>
+      </button>
+
+      <button id="btnBackToMainMenu" class="rail-nav" type="button">
+    <span class="rail-ico">←</span>
+    <span>BACK</span>
+</button>
+
+      <div class="rail-spacer"></div>
+
+
+    </aside>
+
+    <main class="center-stage">
+      <div class="catalog-header">
+        <div class="catalog-heading-row">
+          <div>
+            <div class="eyebrow">SONG SELECT</div>
+            <h2>SELECT YOUR CHART</h2>
+          </div>
+          <div class="hub-actions discovery-only" id="hubActions" hidden>
+            <span class="cache-status" id="cacheStatus" data-kind="idle">Loading…</span>
+          </div>
+        </div>
+
+        <p class="catalog-tagline discovery-only" id="catalogTagline" hidden>
+        </p>
+
+        <div class="search-row">
+          <input type="text" id="searchInput" class="search-input" placeholder="Search by song, author, or chart ID...">
+          <select id="sortSelect" class="sort-select">
+            <option value="trending" selected>Trending</option>
+            <option value="recent">Newest</option>
+            <option value="difficulty_asc">Difficulty ↑</option>
+            <option value="difficulty_desc">Difficulty ↓</option>
+            <option value="title">Title A-Z</option>
+            <option value="plays">Most Played</option>
+            <option value="likes">Most Liked</option>
+          </select>
+          <select id="diffFilterSelect" class="sort-select" title="Filter by exact difficulty">
+            <option value="">All Difficulties</option>
+          </select>
+          <select id="rpFilterSelect" class="sort-select" title="Filter by RP rating">
+            <option value="">All Charts</option>
+            <option value="rated">RP Rated Only</option>
+            <option value="unrated">Unrated Only</option>
+          </select>
+
+        </div>
+
+        <div class="quick-filter-row discovery-only" id="quickFilterRow" hidden>
+          <button class="filter-chip active" type="button" data-chip="all">All</button>
+          <button class="filter-chip" type="button" data-chip="trending">Trending</button>
+          <button class="filter-chip" type="button" data-chip="new">New</button>
+          <button class="filter-chip" type="button" data-chip="hot">Hot</button>
+        </div>
+
+        <div class="result-line discovery-only" id="resultLine" hidden>
+          <span id="resultCount">Loading charts…</span>
+          <span class="result-context" id="resultContext">Trending</span>
+        </div>
+      </div>
+
+      <div class="catalog-scroll" id="catalogScroll">
+        <section class="spotlight-section discovery-only" id="spotlightSection" hidden>
+          <div class="spotlight-heading">Spotlight · Top Trending</div>
+          <div class="spotlight-row" id="spotlightRow"></div>
+        </section>
+
+        <div class="chart-grid" id="chartGrid">
+          <div class="catalog-skeleton-grid" aria-hidden="true">
+            <div class="skeleton-card"><div class="skeleton-block skeleton-thumb"></div><div class="skeleton-block skeleton-line"></div><div class="skeleton-block skeleton-line short"></div></div>
+            <div class="skeleton-card"><div class="skeleton-block skeleton-thumb"></div><div class="skeleton-block skeleton-line"></div><div class="skeleton-block skeleton-line short"></div></div>
+            <div class="skeleton-card"><div class="skeleton-block skeleton-thumb"></div><div class="skeleton-block skeleton-line"></div><div class="skeleton-block skeleton-line short"></div></div>
+            <div class="skeleton-card"><div class="skeleton-block skeleton-thumb"></div><div class="skeleton-block skeleton-line"></div><div class="skeleton-block skeleton-line short"></div></div>
+            <div class="skeleton-card"><div class="skeleton-block skeleton-thumb"></div><div class="skeleton-block skeleton-line"></div><div class="skeleton-block skeleton-line short"></div></div>
+            <div class="skeleton-card"><div class="skeleton-block skeleton-thumb"></div><div class="skeleton-block skeleton-line"></div><div class="skeleton-block skeleton-line short"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="song-preview-bar" id="songPreviewBar">
+        <div class="preview-left">
+          <img id="previewThumb" class="preview-thumb" src="" alt="">
+          <div class="preview-meta">
+            <div class="preview-title" id="previewTitle">No song selected</div>
+            <div class="preview-sub" id="previewSub">Tap a card to preview it</div>
+          </div>
+        </div>
+
+        <div class="preview-center">
+          <button class="preview-play-btn" id="previewPlayBtn" type="button">▶</button>
+          <div class="preview-progress-wrap">
+            <div class="preview-time mono" id="previewTime">0:00 / 0:00</div>
+            <input type="range" id="previewSeek" class="preview-seek" min="0" max="100" value="0">
+          </div>
+        </div>
+
+        <audio id="previewAudio" preload="metadata"></audio>
+      </div>
+
+      <!-- RP Leaderboard view (toggled by the RP RANKS rail button) -->
+      <div id="rpLeaderboardView" style="display:none; flex-direction: column; gap: 18px; padding: 18px 0 24px; flex: 1; min-height: 0; overflow-y: auto;">
+        <div style="text-align: center;">
+          <div class="eyebrow" style="font-size: 11px; letter-spacing: 3px; color: var(--neon-cyan); text-transform: uppercase;">GLOBAL RANKINGS</div>
+          <h2 style="margin: 6px 0 0; font-size: 28px; font-weight: 800; letter-spacing: 1px;">RP LEADERBOARD</h2>
+          <p style="margin: 6px 0 0; font-size: 12px; color: var(--text-muted);">Top players by Rhythm Points — earned from admin-rated charts.</p>
+        </div>
+
+        <!-- Your rank highlight card (only shown if logged in) -->
+        <div id="rpYourRankCard" style="display:none; margin: 0 auto; max-width: 560px; width: 100%; background: linear-gradient(135deg, rgba(var(--neon-cyan-rgb),0.10), rgba(var(--neon-purple-rgb),0.10)); border: 1px solid rgba(var(--neon-cyan-rgb),0.30); border-radius: 16px; padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px;">
+          <div>
+            <div style="font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: var(--text-muted);">Your Standing</div>
+            <div id="rpYourName" style="font-size: 18px; font-weight: 700; color: #fff; margin-top: 2px;">—</div>
+          </div>
+          <div style="text-align: right;">
+            <div id="rpYourRankText" style="font-size: 22px; font-weight: 800; color: var(--neon-cyan); letter-spacing: 1px;">#—</div>
+            <div id="rpYourRpText" style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">0 RP</div>
+          </div>
+        </div>
+
+        <!-- Rankings list -->
+        <div id="rpLeaderboardList" style="display: flex; flex-direction: column; gap: 8px; max-width: 560px; width: 100%; margin: 0 auto;">
+          <div class="leaderboard-loading">Loading RP rankings...</div>
+        </div>
+      </div>
+    </main>
+
+    <aside class="detail-panel" id="detailPanel">
+      <div class="panel-placeholder" id="panelPlaceholder">
+        <div class="ph-icon">♪</div>
+        <h3>No Song Selected</h3>
+        <p>Tap any song on the left to view its details, best score, and leaderboard.</p>
+      </div>
+
+      <div class="detail-scroll" id="detailScroll" style="display:none;">
+        <div class="detail-close-row">
+          <button class="btn-close-detail" id="btnCloseDetail" title="Close">✕</button>
+        </div>
+
+        <div class="detail-id-line">
+          <span class="id-prefix">ID</span>
+          <span class="mono" id="detailChartId">--</span>
+          <button type="button" id="copyChartIdBtn" class="copy-id-btn" title="Copy chart ID" aria-label="Copy chart ID">
+            <svg class="icon-copy" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+            <svg class="icon-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"></path></svg>
+          </button>
+        </div>
+
+        <div class="detail-hero">
+          <img id="detailThumb" src="" alt="">
+          <div class="hero-overlay"></div>
+          <div class="hero-text">
+            <div class="hero-eyebrow" id="detailUploaderLine">Community Chart</div>
+            <div class="hero-title" id="detailTitle">Untitled</div>
+          </div>
+        </div>
+
+        <div class="detail-stats-grid">
+          <div class="detail-stat-box diff">
+            <div class="stat-lbl">Difficulty</div>
+            <div class="stat-val"><span class="difficulty-dot" id="detailDiffDot"></span><span id="detailDiffVal">1</span></div>
+          </div>
+          <div class="detail-stat-box">
+            <div class="stat-lbl">Plays</div>
+            <div class="stat-val" id="detailPlays">0</div>
+          </div>
+          <div class="detail-stat-box">
+            <div class="stat-lbl">Likes</div>
+            <div class="stat-val" id="detailLikes">0</div>
+          </div>
+          <div class="detail-stat-box">
+            <div class="stat-lbl">Length</div>
+            <div class="stat-val mono" id="detailLength" style="font-size:15px;">--</div>
+          </div>
+        </div>
+
+        <div class="detail-section-title">Your Best Run</div>
+        <div id="personalBestSlot">
+          <div class="personal-best-card empty">No score recorded yet. Play this chart to set your first time!</div>
+        </div>
+
+        <!-- RP Rewards section — only shown when the chart is rated -->
+        <div id="rpRewardsSlot" style="display:none;"></div>
+
+        <div id="likeSlot" style="margin-top: 6px;"></div>
+        <div id="deleteSlot" style="margin-top: 4px;"></div>
+        <div id="reportSlot" style="margin-top: 4px;"></div>
+
+        <div class="detail-section-title">Leaderboard</div>
+        <div class="leaderboard-list" id="leaderboardList">
+          <div class="leaderboard-loading">Loading leaderboard...</div>
+        </div>
+
+        <!-- Admin RP Rating section (only visible to admin) -->
+        <div id="adminRpSection" style="display:none; margin-top: 16px; padding: 12px; background: rgba(var(--neon-cyan-rgb),0.04); border: 1px solid rgba(var(--neon-cyan-rgb),0.12); border-radius: 12px;">
+          <div class="detail-section-title" style="margin-bottom: 8px;">RP Rating (Admin)</div>
+          <div id="adminRpStatus" style="font-size: 12px; color: var(--text-muted); margin-bottom: 8px;">Not rated for RP</div>
+          <button id="btnAdminRateRp" style="width: 100%; background: rgba(var(--neon-cyan-rgb),0.08); border: 1px solid rgba(var(--neon-cyan-rgb),0.25); color: var(--neon-cyan); padding: 10px; border-radius: 10px; font-weight: 700; font-size: 11px; cursor: pointer; letter-spacing: 1px; text-transform: uppercase;">Rate for RP</button>
+          <div id="adminRpForm" style="display:none; margin-top: 10px;">
+            <div style="font-size: 13px; margin-bottom: 6px; color: #ddd;">Calculated RP: <span id="adminRpCalc" style="color: var(--neon-cyan); font-weight: 700;"></span> <span style="color: var(--text-muted); font-size: 11px;">(multi-factor formula)</span></div>
+            <div id="adminRpBreakdown" style="font-size: 10px; color: var(--text-muted); margin-bottom: 8px; font-family: 'Space Mono', monospace; line-height: 1.6;"></div>
+            <div style="font-size: 13px; margin-bottom: 8px; color: #ddd;">Override: <input type="number" id="adminRpOverride" placeholder="Auto" style="width: 80px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: #fff; padding: 4px 8px; border-radius: 6px; font-size: 13px;"></div>
+            <div style="display: flex; gap: 8px;">
+              <button id="btnAdminConfirmRp" style="flex:1; background: var(--neon-cyan); color: #050208; border: none; padding: 8px 12px; border-radius: 8px; font-weight: 800; font-size: 11px; cursor: pointer; letter-spacing: 1px; text-transform: uppercase;">Confirm</button>
+              <button id="btnAdminRemoveRp" style="flex:1; background: rgba(var(--neon-magenta-rgb),0.12); color: var(--neon-magenta); border: 1px solid rgba(var(--neon-magenta-rgb),0.25); padding: 8px 12px; border-radius: 8px; font-weight: 700; font-size: 11px; cursor: pointer; letter-spacing: 1px; text-transform: uppercase;">Remove RP</button>
+            </div>
+            <div id="adminRpMsg" style="font-size: 11px; margin-top: 6px; color: var(--text-muted);"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="detail-footer" id="detailFooter" style="display:none;">
+        <button class="btn-play-chart" id="btnPlaySelectedChart">▶ Play Song</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Chart report reason modal -->
+  <div id="reportModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.75); z-index:10002; align-items:center; justify-content:center; backdrop-filter:blur(4px);">
+    <div style="background:rgb(var(--panel-rgb-b)); border:1px solid rgba(var(--neon-purple-rgb),0.35); border-radius:18px; padding:26px; width:min(430px,92vw); display:flex; flex-direction:column; gap:14px; box-shadow:0 12px 50px rgba(0,0,0,0.65);">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+        <h3 style="margin:0; font-size:13px; letter-spacing:2px; text-transform:uppercase; color:#fff;">Report Chart</h3>
+        <button id="btnReportModalClose" aria-label="Close" style="background:none; border:none; color:var(--text-muted); font-size:18px; cursor:pointer; line-height:1;">✕</button>
+      </div>
+      <div id="reportModalChartTitle" style="font-size:12px; color:var(--text-muted);"></div>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <label class="report-reason-option"><input type="radio" name="reportReason" value="vulgar_thumbnail"> Vulgar thumbnail</label>
+        <label class="report-reason-option"><input type="radio" name="reportReason" value="hate_speech_nsfw"> Song contains excessive hate speech/NSFW</label>
+        <label class="report-reason-option"><input type="radio" name="reportReason" value="other"> Other</label>
+      </div>
+      <textarea id="reportDetails" maxlength="500" placeholder="Additional details (optional)..." style="background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); border-radius:10px; color:#fff; font-family:inherit; font-size:12px; line-height:1.6; padding:12px 14px; resize:vertical; min-height:70px; outline:none;"></textarea>
+      <div id="reportStatus" style="font-size:11px; text-align:center; min-height:16px; color:var(--neon-muted, var(--text-muted));"></div>
+      <div style="display:flex; gap:10px;">
+        <button id="btnSubmitReport" style="flex:1; padding:12px; border-radius:10px; background:rgba(var(--neon-purple-rgb),0.14); border:1px solid var(--neon-purple); color:#fff; font-family:inherit; font-size:11px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase; cursor:pointer;">Submit Report</button>
+        <button id="btnCancelReport" style="flex:1; padding:12px; border-radius:10px; background:transparent; border:1px solid rgba(255,255,255,0.15); color:var(--text-muted); font-family:inherit; font-size:11px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase; cursor:pointer;">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================================================
+    // SUPABASE CONFIGURATION
+    // ==========================================================================
+    const supabaseUrl = 'https://xbeqfxeknosuqtlyjrie.supabase.co';
+    const supabaseKey = 'sb_publishable_7UDB39MFKA9Kk3LYr3zhxQ_qxXqMhGf';
+    const supabaseClient = window.supabase.createClient(supabaseUrl, supabaseKey);
+    const WORKER_URL = 'https://rhythm-game-api.rhythmminus.workers.dev';
+async function workerPost(endpoint, body) {
+  const { data: { session } } = await supabaseClient.auth.getSession();
+  const res = await fetch(`${WORKER_URL}${endpoint}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type':  'application/json',
+      'Authorization': `Bearer ${session?.access_token}`,
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const e = await res.json().catch(() => ({}));
+    throw new Error(e.error || `Worker error ${res.status}`);
+  }
+  return res.json();
+}
+
+    function playChartStorageKey() { return RhythmShared.getStorageKey('rhythmMinus_playChart'); }
+    function playChartIdStorageKey() { return RhythmShared.getStorageKey('rhythmMinus_playChartId'); }
+    function playChartMetaStorageKey() { return RhythmShared.getStorageKey('rhythmMinus_playChartMeta'); }
+    function returnToSongSelectStorageKey() { return RhythmShared.getStorageKey('rhythmMinus_returnToSongSelectChartId'); }
+
+    // Difficulty color/label helpers are now in shared.js as
+    // RhythmShared.difficultyColor / RhythmShared.difficultyLabel
+    // (identical behavior — same colors + labels — just centralized).
+
+    const RANK_THRESHOLDS = [
+      { grade: 'SS', minAcc: 100.00, color: '#fffb00' },
+      { grade: 'S', minAcc: 95.00, color: '#00f3ff' },
+      { grade: 'A', minAcc: 90.00, color: '#00ff66' },
+      { grade: 'B', minAcc: 80.00, color: '#a100ff' },
+      { grade: 'C', minAcc: 70.00, color: '#ff0077' },
+      { grade: 'D', minAcc: 0.00, color: '#777' }
+    ];
+
+    function rankForAccuracy(acc) {
+      return RANK_THRESHOLDS.find(t => acc >= t.minAcc) || RANK_THRESHOLDS[RANK_THRESHOLDS.length - 1];
+    }
+
+    // ==========================================================================
+    // GLOBAL STATE HOOKS
+    // ==========================================================================
+    let allCharts = []; 
+    let currentUserId = null;
+    let myChartsData = [];
+    let viewingMyCharts = false;
+    let viewingLiked = false;
+    let selectedChart = null; 
+    let myScoresByChart = {}; 
+    let myLikedCharts = new Set();
+    let profileCache = {}; // Tracks: id -> display_name
+    // Reporting: targets this user has already reported (permanent duplicate block).
+    let reportedChartIds = new Set();
+    let reportedRecordIds = new Set();
+    let reportTargetChartId = null;
+
+    // === SONGS hub catalog cache ===
+    // sessionStorage makes navigation back from gameplay instant; the worker's
+    // 60s HTTP cache still protects Supabase. Refresh explicitly forces both.
+    function chartsCacheStorageKey() { return RhythmShared.getStorageKey('rhythmMinus_chartsCache_v2'); }
+    const CHARTS_CACHE_TTL_MS = 60 * 1000;
+    const NEW_CHART_DAYS = 7;
+    const HOT_TOP_FRACTION = 0.10;
+    let chartsFetchInFlight = null;
+    let staleRefreshQueued = false;
+    let activeChip = 'all';
+    const profileFetchPending = new Set();
+    // Avoid re-reading the same leaderboard while the user flips between songs.
+    const LEADERBOARD_CACHE_TTL_MS = 30 * 1000;
+    const leaderboardCache = new Map();
+    // My Charts only changes on upload/delete (both handled locally), so fetch once.
+    let myChartsLoaded = false;
+
+    const appShell = document.querySelector('.app-shell');
+    const chartGrid = document.getElementById('chartGrid');
+    const catalogScroll = document.getElementById('catalogScroll');
+    const detailPanel = document.getElementById('detailPanel');
+    const panelPlaceholder = document.getElementById('panelPlaceholder');
+    const detailScroll = document.getElementById('detailScroll');
+    const detailFooter = document.getElementById('detailFooter');
+    const searchInput = document.getElementById('searchInput');
+    const sortSelect = document.getElementById('sortSelect');
+    const diffFilterSelect = document.getElementById('diffFilterSelect');
+    const rpFilterSelect = document.getElementById('rpFilterSelect');
+    const hubActions = document.getElementById('hubActions');
+    const cacheStatus = document.getElementById('cacheStatus');
+    const quickFilterRow = document.getElementById('quickFilterRow');
+    const resultLine = document.getElementById('resultLine');
+    const resultCount = document.getElementById('resultCount');
+    const resultContext = document.getElementById('resultContext');
+    const spotlightSection = document.getElementById('spotlightSection');
+    const spotlightRow = document.getElementById('spotlightRow');
+
+
+const previewAudio = document.getElementById('previewAudio');
+(function() {
+  try {
+    const s = RhythmShared.getSavedSettings();
+    previewAudio.volume = (typeof s.songVolume === 'number') ? s.songVolume : 1.0;
+  } catch(e) { previewAudio.volume = 1.0; }
+})();
+
+// The app has no Z/X media shortcuts; browser extensions do. Block those keys
+// from reaching the preview while it plays, and undo any foreign seek so the
+// sample cannot jump back to the start mid-preview.
+let previewExpectedTime = 0;
+let previewExpectedSrc = null;
+const previewPlaybackGuard = RhythmShared.guardAudioSeeks(previewAudio, {
+  getExpectedTime: () => (previewAudio.src && !previewAudio.paused && !previewSeeking)
+    ? previewExpectedTime : null,
+  getExpectedSrc: () => previewExpectedSrc
+});
+function setPreviewSource(src) {
+  if (previewPlaybackGuard && typeof previewPlaybackGuard.setSource === 'function') previewPlaybackGuard.setSource(src);
+  else previewAudio.src = src;
+}
+function clearPreviewSource() {
+  if (previewPlaybackGuard && typeof previewPlaybackGuard.clearSource === 'function') previewPlaybackGuard.clearSource();
+  else { previewAudio.removeAttribute('src'); previewAudio.load(); }
+}
+RhythmShared.keepAudioFocusFree(previewAudio);
+RhythmShared.registerAppMediaElement(previewAudio);
+RhythmShared.registerMediaHotkeyGuard({
+  isActive: () => !!(previewAudio.src && !previewAudio.paused),
+  isAllowed: (e) => e.key === 'Escape'
+});
+function getPreviewVolume() {
+  try {
+    const s = RhythmShared.getSavedSettings();
+    return (typeof s.songVolume === 'number') ? s.songVolume : 1.0;
+  } catch(e) { return 1.0; }
+}
+const previewThumb = document.getElementById('previewThumb');
+const previewTitle = document.getElementById('previewTitle');
+const previewSub = document.getElementById('previewSub');
+const previewPlayBtn = document.getElementById('previewPlayBtn');
+const previewSeek = document.getElementById('previewSeek');
+const previewTime = document.getElementById('previewTime');
+
+let previewSeeking = false;
+
+function formatTime(sec) {
+  if (!isFinite(sec) || sec < 0) return '0:00';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60).toString().padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+const songPreviewBar = document.getElementById('songPreviewBar');
+
+function updateSongPreview(chart) {
+  previewThumb.src = chart.thumbnail || 'assets/RMR_placeholder_image.png';
+  previewTitle.textContent = chart.title || 'Untitled';
+  previewSub.textContent = profileCache[chart.user_uploaded] || 'Guest Player';
+
+  // Show the preview bar
+  songPreviewBar.classList.add('visible');
+
+  // Chart length lives in the side panel now (cards no longer show it).
+  const lengthMs = chartDurationMs(chart);
+  const lengthEl = document.getElementById('detailLength');
+  if (lengthEl) {
+    lengthEl.textContent = lengthMs > 0 ? formatDuration(lengthMs) : '--';
+  }
+
+  if (chart.song_url) {
+    previewExpectedSrc = chart.song_url;
+    setPreviewSource(chart.song_url);
+    previewAudio.load();
+    // Start at ~40% through and auto-play for a good preview
+    previewAudio.addEventListener('loadedmetadata', function onMeta() {
+      previewAudio.removeEventListener('loadedmetadata', onMeta);
+      if (previewAudio.duration && isFinite(previewAudio.duration)) {
+        previewExpectedTime = previewAudio.duration * 0.4;
+        previewPlaybackGuard.seekTo(previewExpectedTime);
+      }
+      previewAudio.volume = getPreviewVolume();
+      previewAudio.play().catch(() => {});
+    }, { once: true });
+  } else {
+    previewAudio.pause();
+    previewExpectedSrc = null;
+    clearPreviewSource();
+    previewTime.textContent = '0:00 / 0:00';
+    previewSeek.value = 0;
+  }
+}
+
+previewPlayBtn.addEventListener('click', async () => {
+  if (!previewAudio.src) return;
+
+  try {
+    if (previewAudio.paused) {
+      previewAudio.volume = getPreviewVolume();
+      await previewAudio.play();
+      previewPlayBtn.textContent = '❚❚';
+    } else {
+      previewAudio.pause();
+      previewPlayBtn.textContent = '▶';
+    }
+  } catch (err) {
+    console.warn('Preview playback failed:', err);
+  }
+});
+
+previewAudio.addEventListener('play', () => {
+  previewPlayBtn.textContent = '❚❚';
+});
+
+previewAudio.addEventListener('pause', () => {
+  previewPlayBtn.textContent = '▶';
+});
+
+previewAudio.addEventListener('timeupdate', () => {
+  if (previewSeeking) return;
+  const dur = previewAudio.duration || 0;
+  const cur = previewAudio.currentTime || 0;
+  previewExpectedTime = cur;
+  previewSeek.value = dur ? (cur / dur) * 100 : 0;
+  previewTime.textContent = `${formatTime(cur)} / ${formatTime(dur)}`;
+});
+
+previewAudio.addEventListener('loadedmetadata', () => {
+  previewTime.textContent = `0:00 / ${formatTime(previewAudio.duration)}`;
+});
+
+previewSeek.addEventListener('input', () => {
+  previewSeeking = true;
+  const dur = previewAudio.duration || 0;
+  if (dur) {
+    previewExpectedTime = (parseFloat(previewSeek.value) / 100) * dur;
+    previewPlaybackGuard.seekTo(previewExpectedTime);
+  }
+});
+
+previewSeek.addEventListener('change', () => {
+  previewSeeking = false;
+});
+
+    document.getElementById('btnSongs').addEventListener('click', () => {
+      viewingLeaderboard = false;
+      hideRpView();
+      viewingMyCharts = false;
+      viewingLiked = false;
+      // Always re-assert SONGS as the active rail button — this also clears a
+      // stale RP RANKS highlight when leaving the leaderboard via this button
+      // (previously btnLeaderboard kept its .active class here).
+      document.querySelectorAll('.rail-nav').forEach(b => b.classList.remove('active'));
+      document.getElementById('btnSongs').classList.add('active');
+      renderGrid();
+    });
+
+    document.getElementById('btnMyCharts').addEventListener('click', async () => {
+      const btn = document.getElementById('btnMyCharts');
+      viewingLeaderboard = false;
+      viewingLiked = false;
+      hideRpView();
+      document.querySelectorAll('.rail-nav').forEach(b => b.classList.remove('active'));
+      if (viewingMyCharts) {
+        viewingMyCharts = false;
+        document.getElementById('btnSongs').classList.add('active');
+      } else {
+        viewingMyCharts = true;
+        btn.classList.add('active');
+        await loadMyChartsData();
+      }
+      renderGrid();
+    });
+
+    // === Liked charts rail button ===
+    document.getElementById('btnLiked').addEventListener('click', () => {
+      const btn = document.getElementById('btnLiked');
+      viewingLeaderboard = false;
+      viewingMyCharts = false;
+      hideRpView();
+      document.querySelectorAll('.rail-nav').forEach(b => b.classList.remove('active'));
+      if (viewingLiked) {
+        viewingLiked = false;
+        document.getElementById('btnSongs').classList.add('active');
+      } else {
+        viewingLiked = true;
+        btn.classList.add('active');
+      }
+      renderGrid();
+    });
+
+    // === RP Leaderboard rail button ===
+    let viewingLeaderboard = false;
+    function hideRpView() {
+      const rpView = document.getElementById('rpLeaderboardView');
+      if (rpView) rpView.style.display = 'none';
+      // Restore the song-select views (header + scroll + preview bar).
+      const catalogHeader = document.querySelector('.catalog-header');
+      const catalogScroll = document.querySelector('.catalog-scroll');
+      const previewBar   = document.getElementById('songPreviewBar');
+      if (catalogHeader) catalogHeader.style.display = '';
+      if (catalogScroll) catalogScroll.style.display = '';
+      if (previewBar)    previewBar.style.display    = '';
+    }
+    function showRpView() {
+      const rpView = document.getElementById('rpLeaderboardView');
+      if (rpView) rpView.style.display = 'flex';
+      const catalogHeader = document.querySelector('.catalog-header');
+      const catalogScroll = document.querySelector('.catalog-scroll');
+      const previewBar   = document.getElementById('songPreviewBar');
+      if (catalogHeader) catalogHeader.style.display = 'none';
+      if (catalogScroll) catalogScroll.style.display = 'none';
+      if (previewBar)    previewBar.style.display    = 'none';
+    }
+
+    document.getElementById('btnLeaderboard').addEventListener('click', async () => {
+      const btn = document.getElementById('btnLeaderboard');
+      if (viewingLeaderboard) {
+        // Toggle back to SONGS view.
+        viewingLeaderboard = false;
+        viewingMyCharts = false;
+        viewingLiked = false;
+        hideRpView();
+        document.querySelectorAll('.rail-nav').forEach(b => b.classList.remove('active'));
+        document.getElementById('btnSongs').classList.add('active');
+        viewingMyCharts = false;
+        viewingLiked = false;
+        renderGrid();
+        return;
+      }
+      viewingLeaderboard = true;
+      viewingMyCharts = false;
+      viewingLiked = false;
+      document.querySelectorAll('.rail-nav').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      showRpView();
+      await loadRpLeaderboard();
+    });
+
+    // Fetch top users by RP from the worker + render rows.
+    async function loadRpLeaderboard() {
+      const listEl = document.getElementById('rpLeaderboardList');
+      const yourCard = document.getElementById('rpYourRankCard');
+      const yourName = document.getElementById('rpYourName');
+      const yourRank = document.getElementById('rpYourRankText');
+      const yourRp   = document.getElementById('rpYourRpText');
+      if (!listEl) return;
+
+      listEl.innerHTML = '<div class="leaderboard-loading">Loading RP rankings...</div>';
+      yourCard.style.display = 'none';
+
+      try {
+        const res = await workerPost('/api/get-rp-leaderboard', {});
+        const rows = res.leaderboard || [];
+        const you  = res.you || null;
+
+        // Your rank card (only if logged in).
+        if (you) {
+          yourCard.style.display = 'flex';
+          yourName.textContent = you.display_name || 'You';
+          yourRank.textContent = you.rank ? '#' + you.rank : '#—';
+          yourRp.textContent   = (you.rp || 0).toLocaleString() + ' RP' +
+                                 (you.total ? ' / ' + you.total + ' ranked' : '');
+        }
+
+        if (!rows.length) {
+          listEl.innerHTML = `
+            <div class="rp-empty">
+              <div class="rp-empty-icon">★</div>
+              <div style="font-weight: 700; color: #fff; margin-bottom: 4px;">No ranked players yet</div>
+              <div>Be the first — play an admin-rated chart. Higher accuracy = more RP (capped at the chart's max).</div>
+            </div>`;
+          return;
+        }
+
+        listEl.innerHTML = '';
+        rows.forEach((row, i) => {
+          const rank = i + 1;
+          const rDiv = document.createElement('div');
+          rDiv.className = 'rp-row';
+          if (you && row.id === you.id) rDiv.classList.add('is-you');
+          if (rank === 1) rDiv.classList.add('rp-gold');
+          else if (rank === 2) rDiv.classList.add('rp-silver');
+          else if (rank === 3) rDiv.classList.add('rp-bronze');
+
+          const initial = (row.display_name || '?').trim().charAt(0).toUpperCase() || '?';
+          rDiv.innerHTML = `
+            <div class="rp-rank">${rank}</div>
+            <div class="rp-avatar">${escapeHtml(initial)}</div>
+            <div class="rp-name">${escapeHtml(row.display_name || 'Anonymous')}</div>
+            <div class="rp-value">${(row.rp || 0).toLocaleString()} RP</div>
+          `;
+          listEl.appendChild(rDiv);
+        });
+      } catch (e) {
+        listEl.innerHTML = `<div class="rp-empty" style="color: var(--neon-magenta);">Failed to load RP rankings: ${escapeHtml(e.message || e)}</div>`;
+      }
+    }
+
+    document.getElementById('btnBackToMainMenu').addEventListener('click', () => { RhythmShared.transitionTo('index.html'); });
+    document.getElementById('btnCloseDetail').addEventListener('click', closeDetailPanel);
+
+    // ==========================================================================
+    // SONGS HUB HELPERS
+    // ==========================================================================
+    const SORT_LABELS = {
+      trending: 'Trending', recent: 'Newest', difficulty_asc: 'Difficulty ↑',
+      difficulty_desc: 'Difficulty ↓', title: 'Title A-Z', plays: 'Most Played', likes: 'Most Liked'
+    };
+    const CHIP_LABELS = {
+      all: 'All Charts', trending: 'Trending', new: 'New this week', hot: 'Hot now'
+    };
+
+    function isSongsView() {
+      return !viewingMyCharts && !viewingLiked && !viewingLeaderboard;
+    }
+
+    function updateDiscoveryHubVisibility() {
+      const songs = isSongsView();
+      [hubActions, document.getElementById('catalogTagline'), quickFilterRow, resultLine]
+        .forEach(el => { if (el) el.hidden = !songs; });
+      // Spotlight only belongs on the SONGS hub's "All" view.
+      if (spotlightSection) spotlightSection.hidden = !songs || activeChip !== 'all';
+      if (chartGrid) chartGrid.classList.toggle('hub-active', songs);
+
+      // Trending only exists in the SONGS hub; other tabs keep their old sorts.
+      const trendingOption = sortSelect && sortSelect.querySelector('option[value="trending"]');
+      if (trendingOption) trendingOption.disabled = !songs;
+      if (sortSelect && !songs && sortSelect.value === 'trending') {
+        sortSelect.dataset.hubSortBefore = 'trending';
+        sortSelect.value = 'recent';
+      } else if (sortSelect && songs && sortSelect.dataset.hubSortBefore) {
+        sortSelect.value = sortSelect.dataset.hubSortBefore;
+        delete sortSelect.dataset.hubSortBefore;
+      }
+    }
+
+    function setCacheStatus(text, kind) {
+      if (!cacheStatus) return;
+      cacheStatus.textContent = text;
+      cacheStatus.dataset.kind = kind || 'idle';
+    }
+
+    function readChartsCache() {
+      try {
+        const raw = sessionStorage.getItem(chartsCacheStorageKey());
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !Array.isArray(parsed.charts) || typeof parsed.at !== 'number') return null;
+        return {
+          charts: parsed.charts,
+          at: parsed.at,
+          fresh: (Date.now() - parsed.at) < CHARTS_CACHE_TTL_MS
+        };
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function writeChartsCache(charts) {
+      try {
+        // The Supabase fallback still selects `chart` for duration math. Keep
+        // those notes for this session's selected chart, but never persist them.
+        const compact = (charts || []).map(c => {
+          if (!c || !('chart' in c)) return c;
+          const out = { ...c };
+          delete out.chart;
+          return out;
+        });
+        sessionStorage.setItem(chartsCacheStorageKey(), JSON.stringify({ at: Date.now(), charts: compact }));
+      } catch (e) {
+        // Storage can be blocked/full — the network result is still usable.
+      }
+    }
+
+    function durationFromNotes(notes) {
+      if (!Array.isArray(notes)) return 0;
+      let end = 0;
+      for (const n of notes) {
+        const isArray = Array.isArray(n);
+        const hit = isArray ? (Number(n[1]) || 0) : (Number(n && n.hitTime) || 0);
+        const hold = isArray ? (Number(n[2]) || 0) : (Number(n && n.holdDuration) || 0);
+        end = Math.max(end, hit + hold);
+      }
+      return Math.max(0, Math.round(end));
+    }
+
+    function chartDurationMs(chart) {
+      const supplied = Number(chart && chart.duration_ms);
+      if (Number.isFinite(supplied) && supplied > 0) return supplied;
+      return durationFromNotes(chart && chart.chart);
+    }
+
+    function formatDuration(ms) {
+      const total = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+      return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+    }
+
+    function chartAgeDays(chart) {
+      const created = Date.parse(chart && chart.created_at);
+      if (!Number.isFinite(created)) return null;
+      return Math.max(0, (Date.now() - created) / 86400000);
+    }
+
+    function isNewChart(chart) {
+      const age = chartAgeDays(chart);
+      return age !== null && age <= NEW_CHART_DAYS;
+    }
+
+    // Tunable discovery ranking: plays + likes*3 + RP*0.1, decayed by chart age.
+    // Kept here (rather than in CSS/worker) so it can be tuned without a redeploy.
+    function trendingScore(chart) {
+      const plays = Number(chart && chart.plays) || 0;
+      const likes = Number(chart && chart.likes) || 0;
+      const rp = Number(chart && chart.rp_value) || 0;
+      const age = chartAgeDays(chart);
+      const ageDays = age === null ? 0 : age;
+      return (plays + likes * 3 + rp * 0.1) / (1 + ageDays * 0.12);
+    }
+
+    function topTrendingCharts(charts) {
+      return [...(charts || [])].sort((a, b) => {
+        const score = trendingScore(b) - trendingScore(a);
+        if (score) return score;
+        const plays = (Number(b && b.plays) || 0) - (Number(a && a.plays) || 0);
+        if (plays) return plays;
+        return new Date(b && b.created_at || 0) - new Date(a && a.created_at || 0);
+      });
+    }
+
+    function hotChartIds(charts) {
+      const counts = (charts || [])
+        .map(c => Number(c && c.plays) || 0)
+        .filter(n => n > 0)
+        .sort((a, b) => a - b);
+      if (!counts.length) return new Set();
+      const index = Math.max(0, Math.ceil(counts.length * (1 - HOT_TOP_FRACTION)) - 1);
+      const cutoff = counts[index];
+      if (cutoff <= 0) return new Set();
+      return new Set((charts || []).filter(c => (Number(c && c.plays) || 0) >= cutoff).map(c => c.id));
+    }
+
+    function skeletonCardMarkup() {
+      return '<div class="skeleton-card"><div class="skeleton-block skeleton-thumb"></div>' +
+        '<div class="skeleton-block skeleton-line"></div>' +
+        '<div class="skeleton-block skeleton-line short"></div></div>';
+    }
+
+    function showCatalogLoading() {
+      if (chartGrid) {
+        chartGrid.innerHTML = '<div class="catalog-skeleton-grid" aria-hidden="true">' +
+          Array.from({ length: 6 }, skeletonCardMarkup).join('') + '</div>';
+      }
+      if (spotlightSection) spotlightSection.hidden = true;
+      if (resultCount) resultCount.textContent = 'Loading charts…';
+    }
+
+    function prefetchProfileNames(ids) {
+      const pending = (ids || []).filter(uid => uid && !profileFetchPending.has(uid));
+      if (!pending.length) return;
+      pending.forEach(uid => profileFetchPending.add(uid));
+      (async () => {
+        try {
+          const { data, error } = await supabaseClient
+            .from('profiles')
+            .select('id, display_name')
+            .in('id', pending);
+          if (!error && data) {
+            data.forEach(p => { profileCache[p.id] = p.display_name; });
+          }
+        } catch (e) {
+          console.error('Failed to pre-fetch profiles:', e);
+        } finally {
+          pending.forEach(uid => profileFetchPending.delete(uid));
+          renderGrid();
+        }
+      })();
+    }
+
+    function syncProfileNames(charts) {
+      const uniqueUserIds = [...new Set((charts || []).map(c => c && c.user_uploaded).filter(Boolean))];
+      const missing = [];
+      uniqueUserIds.forEach(uid => {
+        const named = (charts || []).find(c => c && c.user_uploaded === uid && c.display_name);
+        if (named) profileCache[uid] = named.display_name;
+        else if (!profileCache[uid]) missing.push(uid);
+      });
+      if (missing.length) prefetchProfileNames(missing);
+    }
+
+    function applyChartsData(data) {
+      allCharts = (data || []).filter(Boolean).map(c => {
+        if (c.duration_ms == null) return { ...c, duration_ms: durationFromNotes(c.chart) };
+        return c;
+      });
+      writeChartsCache(allCharts);
+      syncProfileNames(allCharts);
+      renderGrid();
+    }
+
+    function queueStaleChartsRefresh() {
+      if (staleRefreshQueued || chartsFetchInFlight) return;
+      staleRefreshQueued = true;
+      setTimeout(async () => {
+        staleRefreshQueued = false;
+        try {
+          await loadChartsData({ background: true });
+        } catch (e) {
+          setCacheStatus('Offline · cached', 'error');
+        }
+      }, 0);
+    }
+
+    async function fetchChartsFromNetwork() {
+      let data = [];
+      let error = null;
+      try {
+        const res = await workerPost('/api/charts', {});
+        data = (res && res.charts) ? res.charts : [];
+      } catch (e) {
+        // Supabase fallback keeps the page usable if the worker is unavailable.
+        const r = await supabaseClient
+          .from('charts')
+          // `chart` (the full note array) is intentionally omitted: the catalog
+          // only needs metadata, and pulling every chart blob wastes DB memory.
+          .select('id, created_at, title, user_uploaded, difficulty, thumbnail, is_public, song_url, plays, likes, rp_value')
+          .eq('is_public', true);
+        data = r.data;
+        error = r.error;
+      }
+      if (error) throw error;
+      applyChartsData(data);
+      setCacheStatus('Updated just now', 'fresh');
+      return allCharts;
+    }
+
+    async function loadChartsData(options) {
+      const opts = options || {};
+      if (!opts.background) {
+        const cached = readChartsCache();
+        if (cached) {
+          allCharts = cached.charts || [];
+          syncProfileNames(allCharts);
+          setCacheStatus(
+            cached.fresh ? 'Cached session' : 'Cached · updating',
+            cached.fresh ? 'fresh' : 'refreshing'
+          );
+          renderGrid();
+          if (!cached.fresh) queueStaleChartsRefresh();
+          return allCharts;
+        }
+        showCatalogLoading();
+      }
+
+      if (chartsFetchInFlight) return chartsFetchInFlight;
+      chartsFetchInFlight = fetchChartsFromNetwork()
+        .catch(e => {
+          if (allCharts.length) {
+            setCacheStatus('Offline · cached', 'error');
+            return allCharts;
+          }
+          throw e;
+        })
+        .finally(() => { chartsFetchInFlight = null; });
+      return chartsFetchInFlight;
+    }
+
+    function setActiveChip(chip) {
+      activeChip = chip;
+      if (!quickFilterRow) return;
+      quickFilterRow.querySelectorAll('.filter-chip').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.chip === chip);
+      });
+    }
+
+    function clearActiveChip() {
+      if (activeChip !== 'all') setActiveChip('all');
+    }
+
+    function applyChip(chip) {
+      const presets = {
+        all:          { sort: 'trending', diff: '', rp: '' },
+        trending:     { sort: 'trending', diff: '', rp: '' },
+        new:          { sort: 'recent',   diff: '', rp: '' },
+        hot:          { sort: 'plays',    diff: '', rp: '' }
+      };
+      const preset = presets[chip] || presets.all;
+      setActiveChip(presets[chip] ? chip : 'all');
+      sortSelect.value = preset.sort;
+      if (diffFilterSelect) diffFilterSelect.value = preset.diff;
+      if (rpFilterSelect) rpFilterSelect.value = preset.rp;
+      renderGrid();
+    }
+
+    // ==========================================================================
+    // INITIALIZATION ENGINE
+    // ==========================================================================
+    init();
+
+    async function init() {
+      showCatalogLoading();
+      try {
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        RhythmShared.applySavedTheme();
+        previewAudio.volume = getPreviewVolume();
+        if (session && session.user) {
+          currentUserId = session.user.id;
+          // Registers a genuinely new login, then keeps this tab marked live.
+          RhythmShared.startSessionHeartbeat(supabaseClient);
+          const myChartsBtn = document.getElementById('btnMyCharts');
+          if (myChartsBtn) myChartsBtn.style.display = '';
+          const likedBtn = document.getElementById('btnLiked');
+          if (likedBtn) likedBtn.style.display = '';
+          // Fetch admin status in parallel — non-blocking. If it lands late
+          // and a chart is already selected, updateAdminRpSection re-evaluates.
+          fetchAdminStatus();
+        }
+
+        await Promise.all([
+          loadChartsData(),
+          loadMyScores(),
+          loadMyLikes(),
+          loadMyReports()
+        ]);
+
+        renderGrid();
+
+        const returnId = localStorage.getItem(returnToSongSelectStorageKey());
+        if (returnId) {
+          localStorage.removeItem(returnToSongSelectStorageKey());
+          const target = allCharts.find(c => c.id === returnId);
+          if (target) {
+            selectChart(target);
+          }
+        }
+      } catch (err) {
+        console.error('Initialization error:', err);
+        setCacheStatus('Sync error', 'error');
+        chartGrid.innerHTML = `<div class="empty-catalog"><h3>Sync Error</h3><p>${escapeHtml(err.message || err)}</p></div>`;
+      }
+
+      // Populate the exact-difficulty filter (1–15 with tier labels).
+      if (diffFilterSelect && diffFilterSelect.options.length <= 1) {
+        for (let d = 1; d <= 15; d++) {
+          const opt = document.createElement('option');
+          opt.value = String(d);
+          opt.textContent = `${RhythmShared.difficultyLabel(d)} ${d}`;
+          diffFilterSelect.appendChild(opt);
+        }
+      }
+
+      searchInput.addEventListener('input', () => { clearActiveChip(); renderGrid(); });
+      sortSelect.addEventListener('change', () => { clearActiveChip(); renderGrid(); });
+      if (diffFilterSelect) diffFilterSelect.addEventListener('change', () => { clearActiveChip(); renderGrid(); });
+      if (rpFilterSelect) rpFilterSelect.addEventListener('change', () => { clearActiveChip(); renderGrid(); });
+      if (quickFilterRow) {
+        quickFilterRow.addEventListener('click', e => {
+          const chipBtn = e.target.closest('.filter-chip');
+          if (chipBtn) applyChip(chipBtn.dataset.chip);
+        });
+      }
+    }
+
+    async function loadMyChartsData() {
+      if (!currentUserId || myChartsLoaded) return;
+      try {
+        const res = await workerPost('/api/charts?mine=' + encodeURIComponent(currentUserId), {});
+        myChartsData = (res && res.charts) ? res.charts : [];
+        myChartsLoaded = true;
+      } catch (e) {
+        console.error('Failed to load my charts:', e);
+      }
+    }
+
+    async function loadMyScores() {
+      if (!currentUserId) return;
+      try {
+        // FIXED: Swapped table tracking destination to public.leaderboards 
+        // Also fetch rp_earned so the detail card can show "your RP / max RP".
+        const { data, error } = await supabaseClient
+          .from('leaderboards')
+          .select('chart_id, score, accuracy, rp_earned')
+          .eq('user_id', currentUserId);
+
+        if (error) throw error;
+        
+        (data || []).forEach(row => {
+          const prev = myScoresByChart[row.chart_id];
+          if (!prev || row.score > prev.score) {
+            myScoresByChart[row.chart_id] = {
+              score: row.score,
+              accuracy: parseFloat(row.accuracy),
+              rp_earned: row.rp_earned || 0
+            };
+          }
+        });
+      } catch (err) {
+        console.error('Failed to load local score metrics:', err);
+      }
+    }
+
+    async function loadMyLikes() {
+      if (!currentUserId) return;
+      try {
+        const { data, error } = await supabaseClient
+          .from('chart_likes')
+          .select('chart_id')
+          .eq('user_id', currentUserId);
+
+        if (!error && data) {
+          data.forEach(row => myLikedCharts.add(row.chart_id));
+        }
+      } catch (err) {
+        console.error('Failed to load local likes metrics:', err);
+      }
+    }
+
+function renderSpotlight(charts) {
+  if (!spotlightSection || !spotlightRow) return;
+  if (!isSongsView() || activeChip !== 'all' || !charts || charts.length < 3) {
+    spotlightSection.hidden = true;
+    spotlightRow.innerHTML = '';
+    return;
+  }
+
+  const top = topTrendingCharts(charts).slice(0, 3);
+  spotlightSection.hidden = false;
+  spotlightRow.innerHTML = '';
+  top.forEach((chart, i) => {
+    const card = document.createElement('div');
+    card.className = 'spotlight-card';
+    if (selectedChart && selectedChart.id === chart.id) card.classList.add('selected');
+
+    const title = escapeHtmlAttr(chart.title || 'Untitled');
+    const thumb = escapeHtmlAttr(chart.thumbnail || 'assets/RMR_placeholder_image.png');
+    const plays = Number(chart.plays) || 0;
+    const likes = Number(chart.likes) || 0;
+    card.innerHTML = `
+      <div class="spotlight-rank">${i + 1}</div>
+      <img class="spotlight-thumb" src="${thumb}" alt="">
+      <div class="spotlight-copy">
+        <div class="spotlight-title" title="${title}">${title}</div>
+        <div class="spotlight-stats">${plays} plays · ♥ ${likes}</div>
+      </div>
+    `;
+    card.addEventListener('click', () => selectChart(chart));
+    spotlightRow.appendChild(card);
+  });
+}
+
+function renderGrid() {
+  updateDiscoveryHubVisibility();
+  const songsView = isSongsView();
+  const query = searchInput.value.toLowerCase().trim();
+  const sortBy = sortSelect.value;
+  const diffFilter = diffFilterSelect ? diffFilterSelect.value : '';
+  const rpFilter = rpFilterSelect ? rpFilterSelect.value : '';
+
+  let sourceCharts = viewingMyCharts ? myChartsData : allCharts;
+  if (viewingLiked) {
+    // Liked tab — the intersection of public charts and the user's like set.
+    // (Likes on private charts can't be browsed since only public charts load.)
+    sourceCharts = allCharts.filter(c => myLikedCharts.has(c.id));
+  }
+  const hotIds = songsView ? hotChartIds(allCharts) : new Set();
+
+  const idQuery = query.replace(/-/g, '');
+  let filtered = sourceCharts.filter(c => {
+    const title = (c.title || '').toLowerCase();
+    const uploader = (profileCache[c.user_uploaded] || '').toLowerCase();
+    const chartId = String(c.id || '').toLowerCase().replace(/-/g, '');
+    const idMatch = idQuery.length > 0 && chartId.includes(idQuery);
+    if (!title.includes(query) && !uploader.includes(query) && !idMatch) return false;
+    // Exact difficulty filter ('' = any)
+    if (diffFilter !== '' && Number(c.difficulty || 1) !== parseInt(diffFilter, 10)) return false;
+    // RP rating filter: '' = any, 'rated' = rp_value > 0, 'unrated' = no RP yet
+    if (rpFilter === 'rated' && !(c.rp_value > 0)) return false;
+    if (rpFilter === 'unrated' && c.rp_value > 0) return false;
+    // Quick chips only apply inside the SONGS hub.
+    if (songsView && activeChip === 'new' && !isNewChart(c)) return false;
+    if (songsView && activeChip === 'hot' && !hotIds.has(c.id)) return false;
+    return true;
+  });
+
+  if (songsView && sortBy === 'trending') {
+    filtered = topTrendingCharts(filtered);
+  } else if (sortBy === 'recent') {
+    filtered.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+  } else if (sortBy === 'difficulty_asc') {
+    filtered.sort((a, b) => (a.difficulty || 0) - (b.difficulty || 0));
+  } else if (sortBy === 'difficulty_desc') {
+    filtered.sort((a, b) => (b.difficulty || 0) - (a.difficulty || 0));
+  } else if (sortBy === 'title') {
+    filtered.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+  } else if (sortBy === 'plays') {
+    filtered.sort((a, b) => (b.plays || 0) - (a.plays || 0));
+  } else if (sortBy === 'likes') {
+    filtered.sort((a, b) => (b.likes || 0) - (a.likes || 0));
+  }
+
+  if (resultLine) {
+    resultLine.hidden = !songsView;
+    if (songsView) {
+      if (resultCount) {
+        resultCount.innerHTML = `<strong>${filtered.length}</strong> of <strong>${sourceCharts.length}</strong> charts`;
+      }
+      if (resultContext) {
+        if (activeChip !== 'all' && CHIP_LABELS[activeChip]) {
+          resultContext.textContent = CHIP_LABELS[activeChip];
+        } else if (activeChip === 'all' && sortBy === 'trending') {
+          // "All" is the default view; don't label it with the sort algorithm.
+          resultContext.textContent = CHIP_LABELS.all;
+        } else {
+          resultContext.textContent = SORT_LABELS[sortBy] || '';
+        }
+      }
+    }
+  }
+  renderSpotlight(songsView ? allCharts : []);
+
+  const scrollTop = catalogScroll ? catalogScroll.scrollTop : 0;
+
+  if (filtered.length === 0) {
+    chartGrid.innerHTML = `
+      <div class="empty-catalog">
+        <h3>${viewingLiked ? 'Nothing Liked Yet' : 'No Songs Found'}</h3>
+        <p>${viewingLiked
+          ? 'Tap a song, then hit the ♡ Like button on its detail panel to pin it here.'
+          : 'Try a different title, author, chart ID, difficulty, or filter.'}</p>
+      </div>
+    `;
+    if (catalogScroll) catalogScroll.scrollTop = scrollTop;
+    return;
+  }
+
+  chartGrid.innerHTML = '';
+
+  filtered.forEach(chart => {
+    const card = document.createElement('div');
+    card.className = 'chart-card';
+    if (selectedChart && selectedChart.id === chart.id) card.classList.add('selected');
+
+    // Difficulty comes from server data — coerce to a finite 1–15 integer so a
+    // malformed value cannot inject markup or CSS into the card template.
+    const rawDifficulty = Number(chart.difficulty);
+    const safeDifficulty = Number.isFinite(rawDifficulty)
+      ? Math.max(1, Math.min(15, Math.round(rawDifficulty))) : 1;
+    const diffColor = RhythmShared.difficultyColor(safeDifficulty);
+    const pb = myScoresByChart[chart.id];
+    const pbText = pb ? `${Math.floor(pb.accuracy)}%` : '--';
+    const uploaderDisplayName = profileCache[chart.user_uploaded] || 'Guest Player';
+    const showNew = songsView && isNewChart(chart);
+    const showHot = songsView && hotIds.has(chart.id);
+    const discoveryTags = (showNew || showHot)
+      ? `<div class="card-tag-row">${showNew ? '<span class="discovery-tag tag-new">NEW</span>' : ''}${showHot ? '<span class="discovery-tag tag-hot">HOT</span>' : ''}</div>`
+      : '';
+
+    card.innerHTML = `
+      <div class="song-thumb-wrap">
+        <img src="${escapeHtmlAttr(chart.thumbnail || 'assets/RMR_placeholder_image.png')}" alt="">
+        <div class="song-badge" style="color:${diffColor}; border-color:${diffColor};">
+          ${RhythmShared.difficultyLabel(safeDifficulty)} ${safeDifficulty}
+        </div>
+        <div class="song-vinyl-btn">
+          <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="50" cy="50" r="49" fill="rgb(var(--panel-rgb-b))" stroke="rgba(var(--neon-magenta-rgb),0.55)" stroke-width="1.5"/>
+            <circle cx="50" cy="50" r="44" fill="none" stroke="rgba(var(--neon-magenta-rgb),0.12)" stroke-width="1"/>
+            <circle cx="50" cy="50" r="40" fill="none" stroke="rgba(var(--neon-magenta-rgb),0.16)" stroke-width="1.2"/>
+            <circle cx="50" cy="50" r="36" fill="none" stroke="rgba(var(--neon-magenta-rgb),0.10)" stroke-width="1"/>
+            <circle cx="50" cy="50" r="32" fill="none" stroke="rgba(var(--neon-magenta-rgb),0.14)" stroke-width="1.2"/>
+            <circle cx="50" cy="50" r="27" fill="none" stroke="rgba(var(--neon-magenta-rgb),0.10)" stroke-width="1"/>
+            <circle cx="50" cy="50" r="22" fill="none" stroke="rgba(var(--neon-magenta-rgb),0.14)" stroke-width="1.2"/>
+            <circle cx="50" cy="50" r="17" fill="none" stroke="rgba(var(--neon-magenta-rgb),0.10)" stroke-width="1"/>
+            <circle cx="50" cy="50" r="12" fill="rgb(var(--panel-rgb-a))" stroke="rgba(var(--neon-magenta-rgb),0.3)" stroke-width="1.5"/>
+            <circle cx="50" cy="50" r="7" fill="var(--neon-magenta)" opacity="0.92"/>
+            <circle cx="50" cy="50" r="3" fill="rgb(var(--panel-rgb-b))"/>
+          </svg>
+        </div>
+        ${discoveryTags}
+      </div>
+
+      <div class="song-meta">
+        <div class="song-title" title="${escapeHtmlAttr(chart.title || 'Untitled')}">${escapeHtml(chart.title || 'Untitled')}${!chart.is_public ? ' <span style="font-size:9px;letter-spacing:1px;color:var(--neon-magenta);border:1px solid rgba(var(--neon-magenta-rgb),0.4);padding:1px 5px;border-radius:3px;vertical-align:middle;">PRIVATE</span>' : ''}</div>
+        <div class="song-sub" title="Uploaded by ${escapeHtmlAttr(uploaderDisplayName)}">${escapeHtml(uploaderDisplayName)}</div>
+        <div class="song-info">
+          <span>${chart.plays || 0} plays</span>
+          <span class="song-score">PB ${pbText}</span>
+          ${(chart.rp_value && chart.rp_value > 0)
+            ? `<span style="color:var(--neon-cyan); font-weight:700;">★ ${chart.rp_value}</span><span style="color:var(--neon-magenta);">♥ ${chart.likes || 0}</span>`
+            : `<span style="color:var(--neon-magenta);">♥ ${chart.likes || 0}</span>`}
+        </div>
+      </div>
+    `;
+
+    card.addEventListener('click', () => selectChart(chart));
+    chartGrid.appendChild(card);
+  });
+
+  if (catalogScroll) catalogScroll.scrollTop = scrollTop;
+}
+function fadeDetailIn() {
+  detailScroll.classList.remove('fading-out', 'fading-visible');
+  detailScroll.classList.add('fading-in');
+  // Force reflow so the starting state is painted before we add the transition back
+  void detailScroll.offsetHeight;
+  detailScroll.classList.add('fading-visible');
+  setTimeout(() => detailScroll.classList.remove('fading-in'), 320);
+}
+
+function fadeDetailOut(callback) {
+  detailScroll.classList.remove('fading-in', 'fading-visible');
+  detailScroll.classList.add('fading-out');
+  setTimeout(callback, 220);
+}
+
+function setDetailPanelOpen(open) {
+  if (appShell) appShell.classList.toggle('detail-open', open);
+  detailPanel.classList.toggle('open', open);
+}
+
+// A browser Back from gameplay can restore the old panel classes while the
+// page's selected-chart state is gone. Keep the panel and the app-shell spacing
+// in sync: if nothing is selected, the panel must be closed and the placeholder
+// shown, otherwise the grid sits in a half-open layout.
+function closeDetailPanelImmediately() {
+  selectedChart = null;
+  Array.from(chartGrid.children).forEach(el => el.classList.remove('selected'));
+  setDetailPanelOpen(false);
+  detailScroll.classList.remove('fading-in', 'fading-out', 'fading-visible');
+  panelPlaceholder.style.display = 'flex';
+  detailScroll.style.display = 'none';
+  detailFooter.style.display = 'none';
+  previewAudio.pause();
+  previewAudio.removeAttribute('src');
+  songPreviewBar.classList.remove('visible', 'hiding');
+  if (previewPlayBtn) previewPlayBtn.textContent = '▶';
+}
+
+function normalizeRestoredDetailPanel() {
+  const panelLooksOpen = detailPanel.classList.contains('open') ||
+    (appShell && appShell.classList.contains('detail-open'));
+  if (panelLooksOpen && !selectedChart) closeDetailPanelImmediately();
+}
+window.addEventListener('pageshow', normalizeRestoredDetailPanel);
+
+function selectChart(chart) {
+  const isFirstOpen = !selectedChart;
+  const isSameChart = selectedChart && selectedChart.id === chart.id;
+  if (isSameChart) return;
+
+  selectedChart = chart;
+  Array.from(chartGrid.children).forEach(el => el.classList.remove('selected'));
+  renderGrid();
+
+  if (isFirstOpen) {
+    panelPlaceholder.style.display = 'none';
+    detailScroll.style.display = 'block';
+    detailFooter.style.display = 'block';
+    setDetailPanelOpen(true);
+    populateDetailContent(chart);
+    fadeDetailIn();
+  } else {
+    fadeDetailOut(() => {
+      populateDetailContent(chart);
+      fadeDetailIn();
+    });
+  }
+}
+
+function populateDetailContent(chart) {
+  document.getElementById('detailTitle').textContent = chart.title || 'Untitled';
+
+  const uploaderDisplayName = profileCache[chart.user_uploaded] || 'Guest Player';
+  document.getElementById('detailUploaderLine').textContent = `Uploaded by ${uploaderDisplayName}`;
+  document.getElementById('detailThumb').src = chart.thumbnail || 'assets/RMR_placeholder_image.png';
+  document.getElementById('detailDiffVal').textContent = chart.difficulty || 1;
+  document.getElementById('detailDiffDot').style.backgroundColor = RhythmShared.difficultyColor(chart.difficulty || 1);
+
+  document.getElementById('detailPlays').textContent = chart.plays || 0;
+  document.getElementById('detailLikes').textContent = chart.likes || 0;
+
+  const detailChartId = document.getElementById('detailChartId');
+  if (detailChartId) detailChartId.textContent = chart.id || '--';
+
+  const pbSlot = document.getElementById('personalBestSlot');
+  const pb = myScoresByChart[chart.id];
+  if (pb) {
+    const gradeObj = rankForAccuracy(pb.accuracy);
+    pbSlot.innerHTML = `
+      <div class="personal-best-card">
+        <div class="pb-card-top">
+          <div class="pb-rank-letter" style="color: ${gradeObj.color}">${gradeObj.grade}</div>
+          <div style="text-align: right;">
+            <div class="pb-row" style="justify-content: flex-end; gap: 8px;">
+              <span class="pb-lbl">SCORE</span>
+              <span class="pb-val">${pb.score.toLocaleString()}</span>
+            </div>
+            <div class="pb-row" style="justify-content: flex-end; gap: 8px; margin-top: 2px;">
+              <span class="pb-lbl">ACCURACY</span>
+              <span class="pb-val acc">${pb.accuracy.toFixed(2)}%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  } else {
+    pbSlot.innerHTML = `<div class="personal-best-card empty">No score recorded yet. Play this chart to set your first time!</div>`;
+  }
+
+  // ── RP Rewards section ──
+  // Only rendered when the chart is RP-rated (rp_value > 0). Shows:
+  //   • Max RP — the chart's rp_value (admin-set or auto = difficulty × 100)
+  //   • Your RP — the rp_earned from your best play (0 if you haven't played)
+  //   • A progress bar showing your share of the max (rp_earned / rp_value)
+  // rp_earned comes from the myScoresByChart map (loadMyScores now fetches it).
+  const rpSlot = document.getElementById('rpRewardsSlot');
+  if (rpSlot) {
+    const maxRp = chart.rp_value || 0;
+    if (maxRp > 0) {
+      const yourRp = (pb && pb.rp_earned) ? pb.rp_earned : 0;
+      const pct = maxRp > 0 ? Math.min(100, (yourRp / maxRp) * 100) : 0;
+      const cappedNote = yourRp >= maxRp
+        ? '<span style="color:var(--neon-cyan); font-size:10px; margin-left:6px;">★ Full RP — 95%+ accuracy</span>'
+        : `<span style="color:var(--text-muted); font-size:10px; margin-left:6px;">Reach 95% acc for full RP</span>`;
+      rpSlot.innerHTML = `
+        <div style="margin-top: 14px; padding: 14px 16px; background: linear-gradient(135deg, rgba(var(--neon-cyan-rgb),0.06), rgba(var(--neon-purple-rgb),0.04)); border: 1px solid rgba(var(--neon-cyan-rgb),0.22); border-radius: 14px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <span style="font-size: 13px; color: var(--neon-cyan);">★</span>
+              <span style="font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--text-muted); font-weight: 700;">RP Rewards</span>
+            </div>
+            <span style="font-family:'Space Mono',monospace; font-size: 13px; font-weight: 700; color: var(--neon-cyan);">${yourRp.toLocaleString()} / ${maxRp.toLocaleString()}</span>
+          </div>
+          <div style="position: relative; height: 6px; background: rgba(255,255,255,0.06); border-radius: 3px; overflow: hidden;">
+            <div style="position: absolute; inset: 0 auto 0 0; width: ${pct}%; background: linear-gradient(90deg, var(--neon-cyan), var(--neon-purple)); border-radius: 3px; transition: width 0.4s var(--ease-juicy);"></div>
+          </div>
+          <div style="margin-top: 8px; font-size: 11px; color: var(--text-muted); line-height: 1.5;">
+            ${yourRp > 0 ? `Earned <span style="color:var(--neon-cyan); font-weight: 700;">${yourRp.toLocaleString()} RP</span> from your best run (${pb.accuracy.toFixed(1)}% acc).` : 'Play this chart to start earning RP.'}
+            ${cappedNote}
+          </div>
+        </div>
+      `;
+      rpSlot.style.display = 'block';
+    } else {
+      rpSlot.innerHTML = '';
+      rpSlot.style.display = 'none';
+    }
+  }
+
+  updateSongPreview(chart);
+  loadLeaderboard(chart.id);
+  renderLikeButton(chart);
+  renderDeleteButton(chart);
+  renderReportButton(chart);
+  updateAdminRpSection(chart);
+}
+
+// === Admin RP Rating ===
+// Admin status is fetched from the worker's /api/admin/check endpoint on
+// init (see fetchAdminStatus). The worker is the single source of truth —
+// changing ADMIN_USER_ID in worker.js + redeploying updates the client
+// automatically. No UUID is hardcoded here.
+let userIsAdmin = false;
+
+// Client-side mirror of the worker's calculateChartRp function. Used to show
+// the admin a preview of the multi-factor RP calculation before they confirm.
+// MUST stay in sync with worker.js calculateChartRp (same constants, same math).
+function calculateChartRp(notes, difficulty) {
+  const safeNotes = Array.isArray(notes) ? notes : [];
+  const totalNotes = safeNotes.length;
+
+  const holdNotes = safeNotes.filter(n => {
+    const hd = Array.isArray(n) ? (n[2] || 0) : (n.holdDuration || 0);
+    return hd > 0;
+  }).length;
+  const holdRatio = totalNotes > 0 ? holdNotes / totalNotes : 0;
+
+  let songSeconds = 0;
+  if (totalNotes > 0) {
+    let maxEnd = 0;
+    for (const n of safeNotes) {
+      const isArr = Array.isArray(n);
+      const hitTime  = isArr ? (n[1] || 0) : (n.hitTime || 0);
+      const holdDur = isArr ? (n[2] || 0) : (n.holdDuration || 0);
+      const end     = hitTime + holdDur;
+      if (end > maxEnd) maxEnd = end;
+    }
+    songSeconds = maxEnd / 1000;
+  }
+
+  const BASE       = 50;
+  const DIFFICULTY = Math.round((Number(difficulty) || 1) * 15);
+  const DENSITY    = Math.round(Math.min(totalNotes / Math.max(songSeconds, 1), 6) * 15);
+  const LENGTH      = Math.round(Math.min(songSeconds, 360) * 0.4);
+  const COMPLEXITY  = Math.round(holdRatio * 50);
+  const STAMINA     = Math.round(Math.min(totalNotes, 600) * 0.15);
+
+  return {
+    total: BASE + DIFFICULTY + DENSITY + LENGTH + COMPLEXITY + STAMINA,
+    breakdown: { base: BASE, difficulty: DIFFICULTY, density: DENSITY, length: LENGTH, complexity: COMPLEXITY, stamina: STAMINA },
+    stats: { totalNotes, holdNotes, holdRatio: Number(holdRatio.toFixed(3)), songSeconds: Number(songSeconds.toFixed(1)) },
+  };
+}
+
+function renderRpBreakdown(container, calc) {
+  if (!container || !calc) return;
+  const b = calc.breakdown;
+  const s = calc.stats;
+  container.innerHTML =
+    'BASE ' + b.base +
+    ' · DIFF ' + b.difficulty +
+    ' · DENS ' + b.density +
+    ' · LEN ' + b.length +
+    ' · CMP ' + b.complexity +
+    ' · STA ' + b.stamina +
+    '<br><span style="opacity:0.6;">' +
+    s.totalNotes + ' notes · ' +
+    s.holdNotes + ' holds (' + (s.holdRatio * 100).toFixed(0) + '%) · ' +
+    s.songSeconds + 's</span>';
+}
+
+async function fetchAdminStatus() {
+  try {
+    const res = await workerPost('/api/admin/check', {});
+    userIsAdmin = !!res.is_admin;
+  } catch (e) {
+    userIsAdmin = false; // fail-closed — non-admin by default
+  }
+  // Re-evaluate admin UI visibility if a chart is already selected.
+  if (selectedChart) updateAdminRpSection(selectedChart);
+}
+
+// ==========================================================================
+// REPORTING
+// ==========================================================================
+async function loadMyReports() {
+  if (!currentUserId) return;
+  try {
+    const res = await workerPost('/api/reports/mine', {});
+    reportedChartIds = new Set((res && res.chart_ids) || []);
+    reportedRecordIds = new Set((res && res.record_ids) || []);
+  } catch (e) {
+    // No block on the UI — the worker's UNIQUE constraints are the real guard.
+  }
+}
+
+function markChartReported(chartId) {
+  reportedChartIds.add(chartId);
+  document.querySelectorAll('.btn-report-chart[data-chart-id="' + chartId + '"]').forEach(b => {
+    b.textContent = 'Reported!';
+    b.classList.add('reported');
+    b.disabled = true;
+  });
+}
+
+function markRecordReported(recordId) {
+  reportedRecordIds.add(recordId);
+  document.querySelectorAll('.lb-report-btn[data-record-id="' + recordId + '"]').forEach(b => {
+    b.textContent = '✓';
+    b.title = 'Already reported';
+    b.setAttribute('aria-label', 'Already reported');
+    b.classList.add('reported');
+    b.disabled = true;
+  });
+}
+
+// One-click record report — icon-only button, immediate reported feedback,
+// permanently disabled.
+async function submitRecordReport(recordId, btn) {
+  if (!currentUserId) { alert('Log in to report a record.'); return; }
+  if (reportedRecordIds.has(recordId)) return;
+  reportedRecordIds.add(recordId);
+  if (btn) { btn.textContent = '✓'; btn.title = 'Already reported'; btn.setAttribute('aria-label', 'Already reported'); btn.classList.add('reported'); btn.disabled = true; }
+  try {
+    await workerPost('/api/report-record', { record_id: recordId });
+  } catch (e) {
+    reportedRecordIds.delete(recordId);
+    if (btn) { btn.textContent = '⚑'; btn.title = 'Report this record'; btn.setAttribute('aria-label', 'Report this record'); btn.classList.remove('reported'); btn.disabled = false; }
+    alert('Failed to submit report: ' + (e.message || e));
+  }
+}
+
+function openChartReportModal(chartId, title) {
+  if (!currentUserId) { alert('Log in to report a chart.'); return; }
+  if (reportedChartIds.has(chartId)) return;
+  reportTargetChartId = chartId;
+  const titleEl = document.getElementById('reportModalChartTitle');
+  if (titleEl) titleEl.textContent = 'Chart: ' + (title || 'Untitled');
+  document.querySelectorAll('input[name="reportReason"]').forEach(r => { r.checked = false; });
+  const details = document.getElementById('reportDetails');
+  if (details) details.value = '';
+  const status = document.getElementById('reportStatus');
+  if (status) { status.textContent = ''; status.style.color = 'var(--text-muted)'; }
+  const modal = document.getElementById('reportModal');
+  if (modal) modal.style.display = 'flex';
+}
+
+function closeReportModal() {
+  const modal = document.getElementById('reportModal');
+  if (modal) modal.style.display = 'none';
+  reportTargetChartId = null;
+}
+
+async function submitChartReport() {
+  if (!reportTargetChartId) return;
+  const checked = document.querySelector('input[name="reportReason"]:checked');
+  const status = document.getElementById('reportStatus');
+  if (!checked) {
+    if (status) { status.style.color = 'var(--neon-magenta)'; status.textContent = 'Please choose a reason first.'; }
+    return;
+  }
+  const btn = document.getElementById('btnSubmitReport');
+  if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
+  try {
+    const details = (document.getElementById('reportDetails')?.value || '').trim();
+    await workerPost('/api/report-chart', { chart_id: reportTargetChartId, reason: checked.value, details });
+    markChartReported(reportTargetChartId);
+    closeReportModal();
+  } catch (e) {
+    if (status) { status.style.color = 'var(--neon-magenta)'; status.textContent = 'Failed: ' + (e.message || e); }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Submit Report'; }
+  }
+}
+
+(function wireReportModal() {
+  const closeBtn = document.getElementById('btnReportModalClose');
+  const cancelBtn = document.getElementById('btnCancelReport');
+  const submitBtn = document.getElementById('btnSubmitReport');
+  const modal = document.getElementById('reportModal');
+  if (closeBtn) closeBtn.addEventListener('click', closeReportModal);
+  if (cancelBtn) cancelBtn.addEventListener('click', closeReportModal);
+  if (submitBtn) submitBtn.addEventListener('click', submitChartReport);
+  if (modal) modal.addEventListener('click', (e) => { if (e.target === modal) closeReportModal(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeReportModal(); });
+})();
+
+// Updates the admin RP section visibility + status text.
+// Called from populateDetailContent when a chart is selected.
+function updateAdminRpSection(chart) {
+  const section = document.getElementById('adminRpSection');
+  if (!section) return;
+  // Only show to the admin (status fetched from worker — see fetchAdminStatus).
+  section.style.display = userIsAdmin ? 'block' : 'none';
+  if (!userIsAdmin) return;
+
+  const rpValue = chart.rp_value;
+  const status = document.getElementById('adminRpStatus');
+  const rateBtn = document.getElementById('btnAdminRateRp');
+  const form = document.getElementById('adminRpForm');
+  const msg = document.getElementById('adminRpMsg');
+
+  msg.textContent = '';
+  form.style.display = 'none';
+
+  if (rpValue > 0) {
+    status.innerHTML = '<span style="color: var(--neon-cyan); font-weight: 700;">RP ' + rpValue + '</span> (eligible)';
+    rateBtn.textContent = 'Adjust RP';
+    rateBtn.style.display = 'block';
+  } else {
+    status.textContent = 'Not rated for RP';
+    rateBtn.textContent = 'Rate for RP';
+    rateBtn.style.display = 'block';
+  }
+}
+
+// "Rate for RP" button — shows the form with calculated RP
+document.addEventListener('DOMContentLoaded', function() {
+  const rateBtn = document.getElementById('btnAdminRateRp');
+  if (rateBtn) rateBtn.addEventListener('click', function() {
+    if (!selectedChart) return;
+    // Compute the multi-factor preview client-side (must match worker's formula).
+    const calc = calculateChartRp(selectedChart.chart, selectedChart.difficulty);
+    document.getElementById('adminRpCalc').textContent = calc.total + ' RP';
+    renderRpBreakdown(document.getElementById('adminRpBreakdown'), calc);
+    document.getElementById('adminRpOverride').value = selectedChart.rp_value > 0 ? selectedChart.rp_value : '';
+    document.getElementById('adminRpForm').style.display = 'block';
+    document.getElementById('btnAdminRateRp').style.display = 'none';
+    document.getElementById('adminRpMsg').textContent = '';
+  });
+
+  // "Confirm" — sets rp_value (override if provided, else auto-calc via worker)
+  const confirmBtn = document.getElementById('btnAdminConfirmRp');
+  if (confirmBtn) confirmBtn.addEventListener('click', async function() {
+    if (!selectedChart) return;
+    const override = document.getElementById('adminRpOverride').value;
+    const rpValue = override ? parseInt(override) : -1; // -1 = auto-calc in worker
+    document.getElementById('adminRpMsg').textContent = 'Saving...';
+    try {
+      const res = await workerPost('/api/admin/set-chart-rp', { chart_id: selectedChart.id, rp_value: rpValue });
+      document.getElementById('adminRpMsg').textContent = 'RP set to ' + res.rp_value;
+      // If the worker returned a breakdown (auto-calc path), re-render it so
+      // the admin sees the authoritative numbers from the server, not the
+      // client-side preview (they should match — but trust the server).
+      if (res.breakdown) {
+        renderRpBreakdown(document.getElementById('adminRpBreakdown'),
+          { breakdown: res.breakdown, stats: res.stats });
+      }
+      selectedChart.rp_value = res.rp_value;
+      updateAdminRpSection(selectedChart);
+      // Re-render the chart card + RP Rewards section so the new RP value shows.
+      if (typeof renderGrid === 'function') renderGrid();
+      if (typeof populateDetailContent === 'function') populateDetailContent(selectedChart);
+    } catch (e) {
+      document.getElementById('adminRpMsg').textContent = 'Error: ' + (e.message || e);
+    }
+  });
+
+  // "Remove RP" — sets rp_value to 0
+  const removeBtn = document.getElementById('btnAdminRemoveRp');
+  if (removeBtn) removeBtn.addEventListener('click', async function() {
+    if (!selectedChart) return;
+    document.getElementById('adminRpMsg').textContent = 'Removing...';
+    try {
+      await workerPost('/api/admin/set-chart-rp', { chart_id: selectedChart.id, rp_value: 0 });
+      document.getElementById('adminRpMsg').textContent = 'RP removed.';
+      selectedChart.rp_value = null;
+      updateAdminRpSection(selectedChart);
+    } catch (e) {
+      document.getElementById('adminRpMsg').textContent = 'Error: ' + (e.message || e);
+    }
+  });
+});
+
+    function closeDetailPanel() {
+      selectedChart = null;
+      Array.from(chartGrid.children).forEach(el => el.classList.remove('selected'));
+
+      // Fade out content, then slide panel away
+      fadeDetailOut(() => {
+        setDetailPanelOpen(false);
+        detailScroll.classList.remove('fading-out');
+        setTimeout(() => {
+          if (!selectedChart) {
+            panelPlaceholder.style.display = 'flex';
+            detailScroll.style.display = 'none';
+            detailFooter.style.display = 'none';
+          }
+        }, 300);
+      });
+
+      // Fade out the preview bar
+      previewAudio.pause();
+      previewPlayBtn.textContent = '▶';
+      songPreviewBar.classList.add('hiding');
+      setTimeout(() => {
+        songPreviewBar.classList.remove('visible', 'hiding');
+        previewAudio.removeAttribute('src');
+        previewAudio.load();
+        previewSeek.value = 0;
+        previewTime.textContent = '0:00 / 0:00';
+      }, 500);
+    }
+
+async function loadLeaderboard(chartId) {
+  const lbList = document.getElementById('leaderboardList');
+  lbList.innerHTML = '<div class="leaderboard-loading">Loading leaderboard...</div>';
+
+  try {
+    // 1. Reuse a recent result while flipping between songs. Scores can change,
+    //    so the cache is short-lived and is cleared on Refresh / score deletion.
+    let data, error;
+    const cached = leaderboardCache.get(chartId);
+    if (cached && Date.now() - cached.at < LEADERBOARD_CACHE_TTL_MS) {
+      data = cached.rows;
+      error = null;
+    } else {
+      try {
+        const res = await workerPost('/api/leaderboard?chart_id=' + encodeURIComponent(chartId), {});
+        data = (res && res.leaderboard) ? res.leaderboard : [];
+        error = null;
+      } catch (e) {
+        const r = await supabaseClient
+          .from('leaderboards')
+          .select('id, score, accuracy, user_id')
+          .eq('chart_id', chartId)
+          .order('score', { ascending: false })
+          .limit(10);
+        data = r.data; error = r.error;
+      }
+      if (!error) {
+        leaderboardCache.set(chartId, { at: Date.now(), rows: data || [] });
+        // Keep the in-page cache small if someone browses hundreds of songs.
+        if (leaderboardCache.size > 50) {
+          let oldestId = null;
+          let oldestAt = Infinity;
+          leaderboardCache.forEach((entry, id) => {
+            if (entry.at < oldestAt) { oldestAt = entry.at; oldestId = id; }
+          });
+          if (oldestId) leaderboardCache.delete(oldestId);
+        }
+      }
+    }
+
+    if (error) throw error;
+
+    if (!data || data.length === 0) {
+      lbList.innerHTML = '<div class="leaderboard-empty">No high scores registered. Be the first to conquer this track!</div>';
+      return;
+    }
+
+    // 2. Scan row items to look for any missing user IDs not currently in our profileCache
+    const missingUserIds = [...new Set(data.map(row => row.user_id).filter(id => !profileCache[id]))];
+    
+    if (missingUserIds.length > 0) {
+      try {
+        const { data: newProfiles, error: pErr } = await supabaseClient
+          .from('profiles')
+          .select('id, display_name')
+          .in('id', missingUserIds);
+        
+        if (!pErr && newProfiles) {
+          newProfiles.forEach(p => {
+            profileCache[p.id] = p.display_name;
+          });
+        }
+      } catch (e) {
+        console.warn('Failed lazy-fetching leader profile IDs:', e);
+      }
+    }
+
+    // 3. Compile and build the visual list items
+    lbList.innerHTML = '';
+    data.forEach((row, index) => {
+      const rDiv = document.createElement('div');
+      rDiv.className = 'leaderboard-row';
+      if (row.user_id === currentUserId) rDiv.classList.add('is-you');
+
+      let rankClass = '';
+      if (index === 0) rankClass = ' gold';
+      else if (index === 1) rankClass = ' silver';
+      else if (index === 2) rankClass = ' bronze';
+
+      // Pull straight from local profile mapping cache safely
+      const name = profileCache[row.user_id] || 'Anonymous';
+      const accuratePercentage = parseFloat(row.accuracy);
+      const recordId = row.id || null;
+      const alreadyReported = recordId ? reportedRecordIds.has(recordId) : false;
+
+      rDiv.innerHTML = `
+        <div class="lb-rank${rankClass}">${index + 1}</div>
+        <div class="lb-name">${escapeHtml(name)}</div>
+        <div class="lb-score">${row.score.toLocaleString()}</div>
+        <div class="lb-acc">${accuratePercentage.toFixed(1)}%</div>
+        <button type="button" class="lb-report-btn${alreadyReported ? ' reported' : ''}" data-record-id="${escapeHtmlAttr(recordId || '')}" title="${alreadyReported ? 'Already reported' : 'Report this record'}" aria-label="${alreadyReported ? 'Already reported' : 'Report this record'}"${alreadyReported ? ' disabled' : ''}>${alreadyReported ? '✓' : '⚑'}</button>
+        ${userIsAdmin ? `<button class="lb-delete-btn" data-user="${escapeHtmlAttr(row.user_id || '')}" title="Delete score" style="background:rgba(var(--neon-magenta-rgb),0.08);border:1px solid rgba(var(--neon-magenta-rgb),0.25);color:var(--neon-magenta);border-radius:4px;width:24px;height:24px;cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0;padding:0;margin-left:4px;">\ud83d\uddd1</button>` : ''}
+      `;
+      const reportBtn = rDiv.querySelector('.lb-report-btn');
+      if (reportBtn && recordId) reportBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        submitRecordReport(recordId, reportBtn);
+      });
+      if (userIsAdmin) {
+        const delBtn = rDiv.querySelector('.lb-delete-btn');
+        if (delBtn) delBtn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          if (!confirm('Delete this score?')) return;
+          try {
+            await workerPost('/api/admin/delete-score', { user_id: row.user_id, chart_id: chartId });
+            leaderboardCache.delete(chartId);
+            loadLeaderboard(chartId);
+          } catch(err) { alert('Failed to delete: ' + (err.message || err)); }
+        });
+      }
+      lbList.appendChild(rDiv);
+    });
+
+  } catch (err) {
+    console.error(err);
+    lbList.innerHTML = '<div class="leaderboard-empty" style="color:var(--neon-magenta);">Failed to sync live global leaderboards.</div>';
+  }
+}
+
+    function renderLikeButton(chart) {
+      const slot = document.getElementById('likeSlot');
+      slot.innerHTML = '';
+
+      if (!currentUserId) return; 
+
+      const btn = document.createElement('button');
+      btn.className = 'like-btn';
+      const isLiked = myLikedCharts.has(chart.id);
+      if (isLiked) btn.classList.add('liked');
+
+      btn.innerHTML = `
+        <span class="like-heart">${isLiked ? '♥' : '♡'}</span>
+        <span>${isLiked ? 'You Liked This Chart' : 'Like Chart'}</span>
+      `;
+
+      btn.addEventListener('click', async () => {
+        try {
+          // toggle_chart_like handles the like row, updates the counter
+          // atomically, and enforces rate limits server-side.
+          const { liked: nowLiked } = await workerPost('/api/toggle-like', { chart_id: chart.id });
+
+          if (nowLiked) {
+            myLikedCharts.add(chart.id);
+            chart.likes = (chart.likes || 0) + 1;
+          } else {
+            myLikedCharts.delete(chart.id);
+            chart.likes = Math.max(0, (chart.likes || 1) - 1);
+          }
+
+          renderLikeButton(chart);
+          renderGrid();
+        } catch(err) {
+          console.error("Failed syncing chart favorited metrics:", err);
+        }
+      });
+
+      slot.appendChild(btn);
+    }
+
+    function renderDeleteButton(chart) {
+      const slot = document.getElementById('deleteSlot');
+      slot.innerHTML = '';
+
+      if (!currentUserId) return;
+
+      // Show delete for the chart's creator OR for admin (can delete any chart)
+      const isOwner = chart.user_uploaded === currentUserId;
+      const canDelete = isOwner || userIsAdmin;
+      if (!canDelete) return;
+
+      const btn = document.createElement('button');
+      btn.className = 'btn-delete-chart';
+      if (!isOwner && userIsAdmin) {
+        btn.innerHTML = '🗑 Delete Chart (Admin)';
+        btn.style.borderColor = 'rgba(var(--neon-magenta-rgb),0.4)';
+        btn.style.color = 'var(--neon-magenta)';
+      } else {
+        btn.innerHTML = '🗑 Delete My Chart';
+      }
+
+      btn.addEventListener('click', async () => {
+        const adminNote = (!isOwner && userIsAdmin) ? '\n\n(Admin delete — this is not your chart.)' : '';
+        const confirmed = confirm(`Are you sure you want to delete "${chart.title || 'Untitled'}"?${adminNote}\n\nThis cannot be undone.`);
+        if (!confirmed) return;
+
+        let reason = '';
+        while (!reason) {
+          const entry = prompt('Reason for deleting this chart (shown to the uploader in an in-app notice):');
+          if (entry === null) return;
+          reason = entry.trim().slice(0, 500);
+          if (!reason) alert('Please enter a reason, or cancel.');
+        }
+
+        btn.disabled = true;
+        btn.textContent = 'Deleting…';
+
+        try {
+          // Both owner and admin deletes go through the worker. Client-side
+          // owner checks are cosmetic — the worker verifies ownership with
+          // the JWT and deletes only this chart's dependent rows.
+          const endpoint = isOwner ? '/api/delete-chart' : '/api/admin/delete-chart';
+          await workerPost(endpoint, { chart_id: chart.id, reason });
+
+          // Remove from local lists and refresh (no extra DB read needed).
+          allCharts = allCharts.filter(c => c.id !== chart.id);
+          myChartsData = myChartsData.filter(c => c.id !== chart.id);
+          writeChartsCache(allCharts);
+          leaderboardCache.delete(chart.id);
+          closeDetailPanel();
+          renderGrid();
+        } catch (err) {
+          console.error('Failed to delete chart:', err);
+          btn.disabled = false;
+          btn.innerHTML = isOwner ? '🗑 Delete My Chart' : '🗑 Delete Chart (Admin)';
+          alert('Could not delete the chart. Please try again.');
+        }
+      });
+
+      slot.appendChild(btn);
+    }
+
+    // Chart reporting lives in the side panel (not on the grid cards).
+    function renderReportButton(chart) {
+      const slot = document.getElementById('reportSlot');
+      if (!slot) return;
+      slot.innerHTML = '';
+      if (!currentUserId || !chart || !chart.id) return;
+
+      const already = reportedChartIds.has(chart.id);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn-report-chart' + (already ? ' reported' : '');
+      btn.dataset.chartId = chart.id;
+      btn.textContent = already ? 'Reported!' : '⚑ Report Chart';
+      btn.disabled = already;
+      btn.addEventListener('click', () => openChartReportModal(chart.id, chart.title));
+      slot.appendChild(btn);
+    }
+    // ==========================================================================
+    document.getElementById('btnPlaySelectedChart').addEventListener('click', async () => {
+      if (!selectedChart) return;
+      
+      // Play count is incremented in gameplay.html when the chart actually starts
+      // (has a session guard to prevent double-increment). Removed from here to
+      // fix the "one play counts as 2" bug — this was incrementing on button click,
+      // then gameplay.html incremented again on game start.
+      previewAudio.pause();
+
+      launchChart(selectedChart);
+    });
+
+    async function launchChart(chart) {
+      try {
+        // The list endpoint intentionally omits the note array (it is the
+        // biggest DB/RAM cost). Fetch the full chart here, otherwise gameplay
+        // receives [] and instantly "completes" with a 0 score.
+        let notes = chart.chart;
+        if (!Array.isArray(notes) || notes.length === 0) {
+          const full = await workerPost('/api/chart?id=' + encodeURIComponent(chart.id), {});
+          notes = full && full.chart && Array.isArray(full.chart.chart) ? full.chart.chart : [];
+        }
+        if (!notes.length) {
+          alert('This chart has no notes and cannot be played.');
+          return;
+        }
+        localStorage.setItem(playChartStorageKey(), JSON.stringify(notes));
+        localStorage.setItem(playChartIdStorageKey(), chart.id);
+        localStorage.setItem(playChartMetaStorageKey(), JSON.stringify({
+          title: chart.title || 'Untitled',
+          difficulty: chart.difficulty || 1,
+          song_url: chart.song_url || '',
+          thumbnail: chart.thumbnail || ''
+        }));
+      } catch (err) {
+        console.error('Failed to store chart for play handoff:', err);
+        alert('Could not prepare this chart for play. Please try again.');
+        return;
+      }
+      // Leave song select in a clean state before gameplay opens. If the player
+      // uses the browser Back button, the restored page should not come back
+      // with the detail panel open and no chart selected.
+      closeDetailPanelImmediately();
+      RhythmShared.transitionTo(`gameplay.html?play=true`);
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    // Attribute values need quote encoding too: a bare " or ' can terminate
+    // the attribute and inject markup/handlers. Text contexts keep escapeHtml.
+    function escapeHtmlAttr(str) {
+      return escapeHtml(str).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    async function copyTextToClipboard(text) {
+      if (!text) return false;
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+          return true;
+        }
+      } catch (e) {}
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-1000px';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    const copyChartIdBtn = document.getElementById('copyChartIdBtn');
+    if (copyChartIdBtn) {
+      let copyIdResetTimer = null;
+      copyChartIdBtn.addEventListener('click', async () => {
+        if (!selectedChart || !selectedChart.id) return;
+        if (copyIdResetTimer) clearTimeout(copyIdResetTimer);
+        copyChartIdBtn.classList.remove('copied');
+        copyChartIdBtn.setAttribute('aria-label', 'Copy chart ID');
+        copyChartIdBtn.title = 'Copy chart ID';
+
+        const ok = await copyTextToClipboard(selectedChart.id);
+        if (ok) {
+          copyChartIdBtn.classList.add('copied');
+          copyChartIdBtn.setAttribute('aria-label', 'Chart ID copied');
+          copyChartIdBtn.title = 'Copied!';
+          const idEl = document.getElementById('detailChartId');
+          if (idEl) {
+            const range = document.createRange();
+            range.selectNodeContents(idEl);
+            const selection = window.getSelection();
+            if (selection) { selection.removeAllRanges(); selection.addRange(range); }
+          }
+          copyIdResetTimer = setTimeout(() => {
+            copyChartIdBtn.classList.remove('copied');
+            copyChartIdBtn.setAttribute('aria-label', 'Copy chart ID');
+            copyChartIdBtn.title = 'Copy chart ID';
+            const selection = window.getSelection();
+            if (selection) selection.removeAllRanges();
+          }, 1400);
+        } else {
+          copyChartIdBtn.setAttribute('aria-label', 'Select the chart ID to copy it');
+          copyChartIdBtn.title = 'Select the chart ID to copy it';
+          const idEl = document.getElementById('detailChartId');
+          if (idEl) {
+            const range = document.createRange();
+            range.selectNodeContents(idEl);
+            const selection = window.getSelection();
+            if (selection) { selection.removeAllRanges(); selection.addRange(range); }
+          }
+        }
+      });
+    }
+  </script>
+
+  <!-- Background effects: perspective grid canvas + floating particles (ported from main menu). -->
+  <script>
+  (function() {
+    // --- Perspective grid canvas (animated, same as index.html) ---
+    const canvas = document.getElementById('perspectiveGridCanvas');
+    if (canvas) {
+      const ctx = canvas.getContext('2d');
+      let W, H, raf;
+      let offset = 0;
+
+      function resize() {
+        W = canvas.width = canvas.offsetWidth;
+        H = canvas.height = canvas.offsetHeight;
+      }
+
+      function draw(ts) {
+        if (document.body.classList.contains('perf-mode')) {
+          ctx.clearRect(0, 0, W, H);
+          raf = requestAnimationFrame(draw);
+          return;
+        }
+        ctx.clearRect(0, 0, W, H);
+        offset = (ts * 0.000028) % 1;
+        const horizonY = H * 0.45;
+        const vpX = W * 0.5;
+        const numV = 26;
+        const spread = W * 4;
+
+        // Theme-aware grid colors — read the RGB triplets from the applied
+        // theme (fallback = classic neon) so the canvas follows theme swaps.
+        const rootStyle = getComputedStyle(document.documentElement);
+        const purpleRGB = (rootStyle.getPropertyValue('--neon-purple-rgb') || '161, 0, 255').trim();
+        const magentaRGB = (rootStyle.getPropertyValue('--neon-magenta-rgb') || '255, 0, 119').trim();
+        const cyanRGB = (rootStyle.getPropertyValue('--neon-cyan-rgb') || '0, 243, 255').trim();
+        ctx.save();
+        for (let i = 0; i <= numV; i++) {
+          const t = i / numV;
+          const bx = vpX - spread / 2 + t * spread;
+          const alpha = 0.055 + 0.035 * Math.sin(t * Math.PI);
+          ctx.beginPath();
+          ctx.moveTo(vpX, horizonY);
+          ctx.lineTo(bx, H);
+          ctx.strokeStyle = `rgba(${purpleRGB}, ${alpha})`;
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        const numH = 14;
+        ctx.save();
+        for (let i = 0; i <= numH; i++) {
+          let raw = (i / numH + offset) % 1;
+          const p = Math.pow(raw, 2.2);
+          const y = horizonY + (H - horizonY) * p;
+          if (y < horizonY) continue;
+          const lerpW = p;
+          const x0 = vpX - (spread / 2) * lerpW;
+          const x1 = vpX + (spread / 2) * lerpW;
+          const alpha = 0.04 + 0.055 * p;
+          ctx.beginPath();
+          ctx.moveTo(x0, y);
+          ctx.lineTo(x1, y);
+          ctx.strokeStyle = `rgba(${magentaRGB}, ${alpha})`;
+          ctx.lineWidth = 0.7 + p * 0.6;
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        ctx.save();
+        const grad = ctx.createLinearGradient(0, horizonY, W, horizonY);
+        grad.addColorStop(0, 'transparent');
+        grad.addColorStop(0.3, `rgba(${magentaRGB}, 0.06)`);
+        grad.addColorStop(0.5, `rgba(${cyanRGB}, 0.10)`);
+        grad.addColorStop(0.7, `rgba(${magentaRGB}, 0.06)`);
+        grad.addColorStop(1, 'transparent');
+        ctx.beginPath();
+        ctx.moveTo(0, horizonY);
+        ctx.lineTo(W, horizonY);
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+
+        raf = requestAnimationFrame(draw);
+      }
+
+      window.addEventListener('resize', resize);
+      resize();
+      raf = requestAnimationFrame(draw);
+    }
+
+    // --- Floating particles (same as index.html) ---
+    const particleField = document.getElementById('particleField');
+    if (particleField) {
+      const MAX_PARTICLES = 18;
+      function spawnParticle() {
+        if (document.body.classList.contains('perf-mode')) return;
+        if (particleField.children.length >= MAX_PARTICLES) return;
+        const particle = document.createElement('div');
+        particle.classList.add('bg-particle');
+        const size = Math.random() * 14 + 6;
+        const startX = Math.random() * 70 + 25;
+        const startY = Math.random() * 80 + 10;
+        const duration = Math.random() * 12 + 10;
+        const driftX = (Math.random() * 120 - 60) + 'px';
+        const driftY = (Math.random() * 120 - 60) + 'px';
+        particle.style.width = `${size}px`;
+        particle.style.height = `${size}px`;
+        particle.style.left = `${startX}%`;
+        particle.style.top = `${startY}%`;
+        particle.style.animationDuration = `${duration}s`;
+        particle.style.setProperty('--drift-x', driftX);
+        particle.style.setProperty('--drift-y', driftY);
+        particleField.appendChild(particle);
+        setTimeout(() => { particle.remove(); }, duration * 1000);
+      }
+      for (let i = 0; i < 10; i++) { setTimeout(spawnParticle, Math.random() * 6000); }
+      setInterval(spawnParticle, 1400);
+    }
+  })();
+  </script>
+
+</body>
+</html>
