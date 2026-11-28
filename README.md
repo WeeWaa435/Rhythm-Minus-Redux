@@ -14,10 +14,37 @@ A 4-key rhythm game built around community charts, score chasing, and deep visua
 - Accounts, cloud settings, reports, moderation, and in-app notifications
 - Custom color themes, note skins, HUD layout, performance mode, and A.R.L. mode
 
-## Controls
 
-Default lanes are `D` `F` `J` `K`.
+## Quick Start
+
+Create an account using just a username and a password.
+
+Jump into the community charts straight from your browser.
+
+Default keys are `D` `F` `J` `K`.
 
 You can remap them in **Options → Control Mapping**.
 
 On mobile, you're given individual tiles that correspond to each lane that you need to tap.
+
+## Chart Creation
+
+You're given two options for creating charts:
+
+1. **Osu! Imports**
+   - You're able to upload any `.osz` files containing data for the 4 key mania mode
+   - If there are multiple difficulties, you're prompted to choose one to upload
+   - That chart is uploaded along with the original song and thumbnail and you're able to play it right from your charts!
+
+2. **Rhythm Minus Chart Editor**
+   - Upload a song to get started
+   - You're able to choose between **Manual** and **Automatic** editing
+   - In manual, place notes on a grid to the song
+   - In automatic, play the song and press your keys along to automatically map notes to the chart
+   - Using these modes to create a chart require verifying your chart. This is to prevent low quality charts.
+
+All uploaded thumbnails are scanned for moderation purposes, if the models are busy, you may not be able to upload a chart for some time.
+
+
+
+*This game is still being developed, report issues using the in-game feedback or the issues tab.*
