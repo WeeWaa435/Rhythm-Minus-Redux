@@ -1507,6 +1507,9 @@ body.arl-no-transitions .skeleton-block { animation: none; background: rgba(255,
 }
 @media (max-width: 900px) {
   body { overflow-x: hidden; overflow-y: auto; }
+  /* Phones use fixed-height shells with their own inner scrollers; the narrow
+     desktop fallback scroll must not let the page move past the app shell. */
+  html.is-phone body { overflow: hidden !important; }
   .app-shell {
     height: auto;
     min-height: 100%;
