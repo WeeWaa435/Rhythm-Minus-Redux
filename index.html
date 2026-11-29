@@ -4060,11 +4060,35 @@
       });
     }
 
+    const MAX_CHART_UPLOAD_AUDIO_BYTES = 20 * 1024 * 1024;
+    const MAX_CHART_UPLOAD_THUMBNAIL_BYTES = 5 * 1024 * 1024;
+
+    function formatUploadBytes(bytes) {
+      const mb = Math.max(0, Number(bytes) || 0) / (1024 * 1024);
+      return `${mb >= 10 ? mb.toFixed(1) : mb.toFixed(2)} MB`;
+    }
+
     async function uploadToApprovedStoragePath(bucket, path, file, contentType) {
-      const { error } = await supabaseClient.storage
-        .from(bucket)
-        .upload(path, file, { contentType, upsert: false });
-      if (error) throw error;
+      const isSong = bucket === 'songs';
+      const label = isSong ? 'Song file' : 'Thumbnail image';
+      const maxBytes = isSong ? MAX_CHART_UPLOAD_AUDIO_BYTES : MAX_CHART_UPLOAD_THUMBNAIL_BYTES;
+
+      if (file.size > maxBytes) {
+        throw new Error(`${label} is too large (${formatUploadBytes(file.size)}; maximum ${formatUploadBytes(maxBytes)}). Please compress it and try again.`);
+      }
+
+      try {
+        const { error } = await supabaseClient.storage
+          .from(bucket)
+          .upload(path, file, { contentType, upsert: false });
+        if (error) throw error;
+      } catch (e) {
+        const message = String((e && e.message) || e || '');
+        if (/failed to fetch|network|connection|load failed|storageunknownerror/i.test(message)) {
+          throw new Error(`${label} upload failed (${formatUploadBytes(file.size)}). The file may be too large or the connection dropped. Please try a smaller compressed file and check your connection.`);
+        }
+        throw e;
+      }
     }
 
     async function removeApprovedStorageFiles(files) {
@@ -4844,8 +4868,8 @@
         const audioExt = rawAudioExt;
         const audioMimeType = audioExt === 'ogg' || audioExt === 'oga' ? 'audio/ogg' : 'audio/mpeg';
         const audioFile = new File([audioBlob], `audio_track.${audioExt}`, { type: audioMimeType });
-        if (audioFile.size > 20 * 1024 * 1024) {
-          throw new Error('Song file is too large (maximum 20 MB).');
+        if (audioFile.size > MAX_CHART_UPLOAD_AUDIO_BYTES) {
+          throw new Error(`Song file is too large (${formatUploadBytes(audioFile.size)}; maximum ${formatUploadBytes(MAX_CHART_UPLOAD_AUDIO_BYTES)}).`);
         }
 
         let thumbnailFile = null;
@@ -4870,8 +4894,8 @@
             thumbnailFile = compressedThumb.file;
             thumbnailDataUrl = compressedThumb.dataUrl;
 
-            if (thumbnailFile.size > 5 * 1024 * 1024) {
-              throw new Error('Thumbnail image is too large (maximum 5 MB).');
+            if (thumbnailFile.size > MAX_CHART_UPLOAD_THUMBNAIL_BYTES) {
+              throw new Error(`Thumbnail image is too large (${formatUploadBytes(thumbnailFile.size)}; maximum ${formatUploadBytes(MAX_CHART_UPLOAD_THUMBNAIL_BYTES)}).`);
             }
           }
         }
