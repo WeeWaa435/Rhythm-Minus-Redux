@@ -2,7 +2,7 @@
 
 A 4-key rhythm game built around community charts, score chasing, and deep visual customization.
 
-<img width="1600" height="893" alt="Rhythm Minus Redux menu across varying themes" src="https://github.com/user-attachments/assets/8b689899-ef47-44f9-b92b-9720bb22a5dd" />
+<img width="1655" height="884" alt="Rhythm Minus Redux menu across varying themes" src="https://github.com/user-attachments/assets/ce266955-b664-454e-a134-0dacfb426b43" />
 
 [Play it here](https://weewaa435.github.io/Rhythm-Minus-Redux/)
 
